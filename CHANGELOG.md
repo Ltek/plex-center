@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.28.173
+
+- **Readable text on accent-colored buttons**: Play / Resume, the play button on posters, Now playing's play button and the "New" flag now pick dark or white text from how light the accent is. Amber gets dark text (contrast about 8.8 : 1, was 2.2 : 1 with white); blue and purple keep white. The Play button's text is semi-bold.
+
 ## v2026.11.28.172
 
 - **An episode's details show its other episodes**: **More episodes** (outlined, in place of Open show) opens the show's season picker and its episodes below, in the same pane, on the episode's own season; **Hide episodes** closes them. **Open show** moves to a chip on the top left of the picture, as on Now playing.

@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.28.172
+// Version: v2026.11.28.173
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.28.172';
+const BUILD_NUMBER = 'v2026.11.28.173';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -1701,10 +1701,10 @@ const CARD_CSS = `
 .plc.shadows .plc-poster { box-shadow: 0 4px 14px rgba(0,0,0,.45); }
 .plc-tile.sel .plc-poster { outline: 2px solid var(--plc-a); outline-offset: 2px; }
 .plc-play { position: absolute; right: 8px; bottom: 8px; width: 38px; height: 38px; border-radius: 50%; border: none; display: flex; align-items: center;
-  justify-content: center; background: var(--plc-a); color: #fff; opacity: .92; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+  justify-content: center; background: var(--plc-a); color: var(--plc-on-a, #fff); opacity: .92; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
 .plc-play ha-icon { --mdc-icon-size: 22px; }
 .plc-badge { position: absolute; top: 6px; left: 6px; padding: 2px 6px; border-radius: 4px; font-size: .68em; font-weight: 700; letter-spacing: .04em;
-  text-transform: uppercase; background: var(--plc-flag-c, var(--plc-a)); color: #fff; }
+  text-transform: uppercase; background: var(--plc-flag-c, var(--plc-a)); color: var(--plc-on-flag, var(--plc-on-a, #fff)); }
 .plc-t { margin-top: 6px; font-size: var(--plc-title-px, 14px); font-weight: var(--plc-title-w, 700); line-height: 1.25; color: var(--plc-title-c, var(--primary-text-color));
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .plc-s { font-size: var(--plc-line-px, 12px); color: var(--plc-line-c, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1760,7 +1760,7 @@ const CARD_CSS = `
 .plc-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .plc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--divider-color, #555);
   background: transparent; font-weight: 700; font-size: .92em; }
-.plc-btn.main { background: var(--plc-a); border-color: var(--plc-a); color: #fff; flex: 1 1 auto; }
+.plc-btn.main { background: var(--plc-a); border-color: var(--plc-a); color: var(--plc-on-a, #fff); font-weight: 600; flex: 1 1 auto; }
 .plc-btn:disabled { opacity: .45; cursor: default; }
 .plc-icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--divider-color, #555); background: transparent;
   display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -1796,7 +1796,7 @@ const CARD_CSS = `
 .plc-np .plc-icon-btn, .plc-np .plc-btn { border-color: rgba(255,255,255,.35); color: #fff; }
 .plc-np-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .plc-np-ctl .plc-icon-btn { width: calc(40px * var(--np-s, 1)); height: calc(40px * var(--np-s, 1)); --mdc-icon-size: calc(20px * var(--np-s, 1)); }
-.plc-np-ctl .big { width: calc(52px * var(--np-s, 1) * var(--np-ps, 1)); height: calc(52px * var(--np-s, 1) * var(--np-ps, 1)); background: var(--plc-a); border-color: var(--plc-a); }
+.plc-np-ctl .big { width: calc(52px * var(--np-s, 1) * var(--np-ps, 1)); height: calc(52px * var(--np-s, 1) * var(--np-ps, 1)); background: var(--plc-a); border-color: var(--plc-a); color: var(--plc-on-a, #fff); }
 .plc-np-ctl .big ha-icon { --mdc-icon-size: calc(28px * var(--np-s, 1) * var(--np-ps, 1)); }
 .plc-np-ctl.center { flex-direction: column; align-items: stretch; }
 .plc-np-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
@@ -2881,6 +2881,7 @@ class PlexCenterCard extends HTMLElement {
     this._fitPreview();
     if (fit && this._lsig === sig) this._c._fit = fit;   // same screen: keep the row sizes (a banner repaint would otherwise drop its Width and height)
     this._root.setAttribute('style', cardVars(this._c));
+    this._onAccent();
     if (this._phone === phone && this._lsig === sig) return;
     const first = this._lsig === undefined, changed = this._lsig !== sig;
     this._lsig = sig;
@@ -2893,6 +2894,23 @@ class PlexCenterCard extends HTMLElement {
     if (this._built) this._renderAll();
   }
 
+  /** Text on the accent color: near-black or white, whichever reads better (amber needs dark text, blue white). */
+  _onAccent() {
+    if (!this._root || typeof getComputedStyle !== 'function') return;
+    const probe = this._pAcc ||= Object.assign(document.createElement('span'), { hidden: true });
+    if (!probe.isConnected) this._root.appendChild(probe);
+    const pick = (cssVar) => {
+      probe.style.color = `var(${cssVar})`;
+      const m = getComputedStyle(probe).color.match(/rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/);
+      if (!m) return null;
+      const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+      const L = 0.2126 * lin(+m[1]) + 0.7152 * lin(+m[2]) + 0.0722 * lin(+m[3]);
+      return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? '#111111' : '#ffffff';   // the higher contrast ratio wins
+    };
+    const a = pick('--plc-a'), f = pick('--plc-flag-c, var(--plc-a)');
+    if (a) this._root.style.setProperty('--plc-on-a', a);
+    if (f) this._root.style.setProperty('--plc-on-flag', f);
+  }
   /** In the card editor's preview (Home Assistant sets preview, or the card sits in its preview / dialog). */
   _inPreview() {
     if (this.preview === true) return true;
