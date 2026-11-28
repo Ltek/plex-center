@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.28.172
+
+- **An episode's details show its other episodes**: **More episodes** (outlined, in place of Open show) opens the show's season picker and its episodes below, in the same pane, on the episode's own season; **Hide episodes** closes them. **Open show** moves to a chip on the top left of the picture, as on Now playing.
+
 ## v2026.11.28.171
 
 - Fixed: **seeking jumped around and missed** (the seek bar and Seek; since .167). The presses went through the Android TV Remote one by one, and the Plex app dropped some. A seek (more than two presses) now sends every Fast forward / Rewind press in one ADB command again, as in .113, and lands as it did then. Jumps of one or two presses (±10 / ±30) still go through the Android TV Remote, which is fastest.

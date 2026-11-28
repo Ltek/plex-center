@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.28.171
+// Version: v2026.11.28.172
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.28.171';
+const BUILD_NUMBER = 'v2026.11.28.172';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2255,6 +2255,9 @@ const CARD_CSS = `
 .plc-np-x, .plc-np-move, .plc-np-power { position: absolute; z-index: 2; }
 .plc-np-x { top: 8px; right: 8px; }
 .plc-np-move { top: 8px; left: 8px; max-width: calc(100% - 70px); font-size: .8em; }
+.plc-detail-tl { position: absolute; z-index: 2; top: 10px; left: 10px; max-width: calc(100% - 80px); font-size: .82em; background: rgba(0,0,0,.55); color: #fff; border-color: rgba(255,255,255,.25); }
+.plc .plc-btn.plc-moreeps { border: 2px solid var(--plc-a); color: var(--plc-a); font-weight: 700; background: none; }
+.plc .plc-btn.plc-moreeps.on { background: color-mix(in srgb, var(--plc-a) 16%, transparent); }
 .plc-np-move span, .plc-np-move { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plc-np-power { right: 8px; bottom: 8px; }
 .plc-np-remote { position: absolute; z-index: 2; left: 8px; bottom: 8px; background: rgba(0,0,0,.55); }
@@ -4252,7 +4255,10 @@ Object.assign(PlexCenterCard.prototype, {
     const acts = `<button class="plc-chip plc-act" data-trailergo title="${it.trailer_key || it.trailer ? 'Trailer' : 'No trailer known: searches YouTube'}"><ha-icon icon="mdi:movie-open-play"></ha-icon>Trailer</button>
           ${it.key && it.type === 'show' ? `<button class="plc-chip plc-act" data-markall="${it.watched ? 0 : 1}"><ha-icon icon="mdi:${it.watched ? 'eye-off-outline' : 'check-all'}"></ha-icon>${it.watched ? 'Mark all unwatched' : 'Mark all watched'}</button>`
             : it.key && ['movie', 'episode'].includes(it.type) ? `<button class="plc-chip plc-act" data-mark="${it.watched ? 0 : 1}"><ha-icon icon="mdi:${it.watched ? 'eye-off-outline' : 'check'}"></ha-icon>${it.watched ? 'Mark unwatched' : 'Mark watched'}</button>` : ''}`;
+    const moreEps = isEp && !!it.show_key && !inline;   // an episode: its show's other episodes in this pane
+    if (this._v.moreEps && this._v.moreEps !== it.key) this._v.moreEps = null;
     slot.innerHTML = `<div class="plc-detail">${this._infoHtml({ art: img, poster: it.poster, close: 'data-close',
+      overlay: moreEps ? this._openShowHtml(it, 'plc-chip plc-detail-tl') : '',
       eyebrow: soon ? soon.eyebrow : eyebrow, title: soon ? soon.title : (it.show || it.title), sub: soon ? soon.sub : sub, se: soon ? soon.se : se,
       rating: this._ratingPills(it), runtime: soon ? soon.runtime : it.duration ? fmtRun(it.duration) : '', badges: it.badges, status: soon?.status,
       body: `${inline ? `<div class="plc-meta plc-target plc-firstrow">${esc(soon ? soon.meta || '' : meta || '')}<span class="plc-sp"></span>${acts}${this._openShowHtml(it, 'plc-chip plc-act')}</div>${soon ? '' : umc}`
@@ -4263,9 +4269,11 @@ Object.assign(PlexCenterCard.prototype, {
         ${inline ? '' : `<div class="plc-meta plc-target">${this._canPick(it) ? `Play on ${this._pickChip()}` : ''}<span class="plc-sp"></span>${acts}</div>`}
         ${inline ? '' : `<div class="plc-btns">${playable ? `<button class="plc-btn main" data-play="${it.type === 'show' ? 'next' : 'play'}"><ha-icon icon="mdi:${this._target() === 'local' ? 'open-in-new' : 'play'}"></ha-icon>${this._target() === 'local' ? 'Open on this device' : `${esc(resume)} on ${esc(tvLabel(this._target()))}`}</button>
           ${it.type !== 'show' && (it.offset || it.watched) ? '<button class="plc-btn" data-play="restart"><ha-icon icon="mdi:restart"></ha-icon>Start over</button>' : ''}` : ''}
-          ${this._openShowHtml(it)}</div>`}
+          ${moreEps ? `<button class="plc-btn plc-moreeps${this._v.moreEps ? ' on' : ''}" data-moreeps><ha-icon icon="mdi:format-list-numbered"></ha-icon>${this._v.moreEps ? 'Hide episodes' : 'More episodes'}</button>` : this._openShowHtml(it)}</div>`}
+        ${moreEps && this._v.moreEps ? '<div class="plc-eps" data-eps><div class="plc-msg">Loading seasons…</div></div>' : ''}
         ${it.type === 'show' ? '<div class="plc-eps" data-eps><div class="plc-msg">Loading seasons…</div></div>' : ''}` })}</div>`;
     if (it.type === 'show') this._paintSeasons(it);
+    if (moreEps && this._v.moreEps) this._paintMoreEps(it);
     if (key && !peek(key)) {
       try { await cached(this._hass, key, REFRESH_MS, () => ws(this._hass, 'item', { tv: tv.id, key: base.key })); }
       catch { return; }
@@ -4320,6 +4328,21 @@ Object.assign(PlexCenterCard.prototype, {
     }), { icon: 'mdi:cellphone-play', label: 'This device', sub: 'Opens the Plex app or Plex Web', on: cur === 'local', attr: 'data-pickto="local"' }]);
   },
 
+  /** An episode's pane: its show's seasons and episodes below it (More episodes), on the episode's own season. */
+  async _paintMoreEps(ep) {
+    const tv = this._tv(), key = `item:${tv.id}:${ep.show_key}`;
+    let show = peek(key);
+    if (!show) {
+      try { show = await cached(this._hass, key, REFRESH_MS, () => ws(this._hass, 'item', { tv: tv.id, key: ep.show_key })); } catch (e) {
+        const box = this._root.querySelector('[data-eps]'); if (box) box.innerHTML = `<div class="plc-msg">${esc(e?.message || String(e))}</div>`; return;
+      }
+    }
+    if (this._v.moreEps !== ep.key || !show?.seasons) return;
+    const own = show.seasons.find((x) => x.key === ep.season_key) || show.seasons.find((x) => Number(x.index) === Number(ep.season))
+      || show.seasons.find((x) => (x.title || '').replace(/\D+/g, '') === String(ep.season));
+    if (own && !this._v.seasonPicked) this._v.season = own.key;
+    this._paintSeasons(show);
+  },
   async _paintSeasons(show) {
     const box = this._root.querySelector('[data-eps]');
     if (!box || !show.seasons) return;
@@ -5174,6 +5197,7 @@ Object.assign(PlexCenterCard.prototype, {
     if ((el = t('[data-npfor]'))) { e.stopPropagation(); this._openNpFor(this._tvs().find((x) => x.id === el.dataset.npfor), true); return; }
     if (t('[data-remoteopen]')) { this._openRemote(); return; }
     if (t('.plc-vasheet .plc-tile') && !t('[data-qplay]')) this._closeSheet(true);
+    if (t('[data-moreeps]')) { const it = this._detailItem; this._v.moreEps = this._v.moreEps ? null : it?.key; this._v.seasonPicked = false; this._renderDetail(); return; }
     if ((el = t('[data-openshow]'))) { e.stopPropagation(); this._closeMenu?.(); this._openShow(el.dataset.openshow, el.dataset.showtitle); return; }
     const menu = this._root.querySelector('.plc-menu');
     if (menu) {
@@ -5227,7 +5251,8 @@ Object.assign(PlexCenterCard.prototype, {
     }
     if ((el = t('[data-seasonpick]'))) {
       this._closeMenu(); this._v.season = el.dataset.seasonpick;
-      if (this._detailItem) this._paintSeasons(this._detailItem);
+      const d = this._detailItem;
+      if (d?.type === 'episode' && this._v.moreEps === d.key) { this._v.seasonPicked = true; this._paintMoreEps(d); } else if (d) this._paintSeasons(d);
       return;
     }
     if ((el = t('[data-cycle]'))) {
