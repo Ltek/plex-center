@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "plex_center"
-VERSION = "2026.11.28.175"
+VERSION = "2026.11.28.176"
 
 CONF_SERVER_ID = "server_id"
 CONF_TVS = "tvs"

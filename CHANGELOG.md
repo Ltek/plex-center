@@ -1,5 +1,16 @@
 # Changelog
 
+## v2026.11.28.176
+
+- **Showtime Remote: Additional Buttons.** Lighting and More buttons are now one section, "Additional Buttons (right column)", set for each TV. Each button has a name, an icon, a tap mode and its triggers:
+  - **Toggle:** if any of its lights or switches is on, all go off; otherwise they go on and its scripts, scenes and automations run. Lit while any is on.
+  - **Tap off, hold on:** a tap turns them off; holding (1 s by default) turns them on and runs the rest.
+  - **Open popup:** a Run button for each script, scene and automation, then one set of controls for all its lights: On / Off, brightness, warm–cool and color, showing only what the lights support. A slider applies when you let go; each light gets only what it supports, within its own color-temperature range.
+- **Triggers:** search scripts, automations, scenes, lights and switches, with a chip per type. A "Use" checkbox includes or leaves out each one (it doesn't turn an automation on or off). An automation runs its actions; its conditions are skipped. A script that needs fields is marked and added unchecked.
+- **Holds:** a button that runs scripts, scenes or automations needs a 3 s hold by default (each button can change it, 0 = a tap). The device vibrates when a hold completes, and remote buttons no longer start a text selection on a long press.
+- **Unavailable** triggers are skipped, dimmed in the popup and marked with a small amber dot on the button.
+- **Migration:** the old Lighting buttons become Toggle buttons, the lights popup becomes one "Lighting" button in Open popup mode, and More buttons keep their entity as their trigger. Your config changes only when you edit the section; the old keys are removed then.
+
 ## v2026.11.28.175
 
 - **Episode list: tap an episode's text to show it in the banner.** The details above switch to that episode (title, picture, description, Play / Resume), the list stays open on the same season, and the episode is highlighted and scrolled into view. Works in a show's pane too. The picture still plays it at once.
