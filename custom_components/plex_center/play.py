@@ -137,6 +137,9 @@ async def power_on(hass: HomeAssistant, tv: dict[str, Any]) -> None:
     """Turn the TV on: its room first (power / status entities), then PiPup, Android TV Remote or ADB's wake key."""
     await ensure_ready(hass, tv)
     pip, rem, adb = tv.get(TV_PIPUP), tv.get(TV_REMOTE), tv.get(TV_ADB)
+    if (via := mapped(tv, "wake")) != "auto":
+        await _forced(hass, tv, via, "power_on", None)
+        return
     if _has(hass, pip):
         await _svc(hass, "media_player", "turn_on", {}, pip)
     elif _has(hass, rem):
@@ -157,6 +160,9 @@ async def power_off(hass: HomeAssistant, tv: dict[str, Any]) -> None:
     room = await set_room(hass, tv, False)   # the room's automation turns its devices off
     if room and tv.get(TV_ROOM_OFF):
         return                                 # the room turns the TV off in its own order
+    if (via := mapped(tv, "sleep")) != "auto":
+        await _forced(hass, tv, via, "power_off", None)
+        return
     if _has(hass, adb):
         await _svc(hass, "androidtv", "adb_command", {"command": "input keyevent KEYCODE_SLEEP"}, adb)
     elif _has(hass, rem):
@@ -471,6 +477,153 @@ REMOTE_KEYS = {"media_play": "MEDIA_PLAY", "media_pause": "MEDIA_PAUSE", "media_
                "fast_forward": "MEDIA_FAST_FORWARD", "rewind": "MEDIA_REWIND", "back": "BACK", "home": "HOME"}
 
 
+# ------------------------------------------------------------------------- command mapping (per TV)
+CMD_MAP = "cmd_map"   # TV setting: {action group: via}; a group not in it is "auto"
+CMD_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {   # group: (name, the integrations it can go through)
+    "playpause": ("Pause / Play", ("remote", "adb", "pipup", "plex")),
+    "stop": ("Stop (Back)", ("remote", "adb", "pipup", "plex")),
+    "home": ("Home", ("remote", "adb", "pipup")),
+    "jump": ("Jump ±10 / ±30", ("remote", "adb", "pipup", "plex")),
+    "seek": ("Seek (the seek bar)", ("remote", "adb", "pipup", "plex")),
+    "wake": ("Wake", ("remote", "adb", "pipup")),
+    "sleep": ("Sleep (standby)", ("remote", "adb", "pipup")),
+    "volume": ("Volume / Mute", ("remote", "adb", "pipup", "plex")),
+}
+VIA_NAMES = {"auto": "Auto", "remote": "Android TV Remote", "adb": "ADB", "pipup": "PiPup", "plex": "Plex player"}
+ACTION_GROUP = {"play": "playpause", "pause": "playpause", "play_pause": "playpause", "stop": "stop", "home": "home",
+                "skip": "jump", "seek": "seek", "power_on": "wake", "power_off": "sleep",
+                "volume_up": "volume", "volume_down": "volume", "volume_set": "volume", "mute": "volume"}
+
+
+def mapped(tv: dict[str, Any], group: str) -> str:
+    """The integration a TV's settings send `group` through ("auto": Plex Center's own choice)."""
+    v = (tv.get(CMD_MAP) or {}).get(group)
+    return v if v in CMD_ACTIONS.get(group, ("", ()))[1] else "auto"
+
+
+def check_cmd_map(value: Any) -> dict[str, str]:
+    """A command mapping from the editor, checked (ValueError); "auto" entries are dropped."""
+    if value in (None, "", {}):
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("cmd_map must be a mapping")
+    out = {}
+    for g, v in value.items():
+        if g not in CMD_ACTIONS:
+            raise ValueError(f"{g} isn't a command")
+        if v in (None, "", "auto"):
+            continue
+        if v not in CMD_ACTIONS[g][1]:
+            raise ValueError(f"{CMD_ACTIONS[g][0]} can't go through {VIA_NAMES.get(v, v)}")
+        out[g] = v
+    return out
+
+
+def _vias(hass: HomeAssistant, tv: dict[str, Any]) -> dict[str, bool]:
+    from .tvs import plex_remote_ok  # noqa: PLC0415
+    return {"remote": bool(tv.get(TV_REMOTE)), "adb": bool(tv.get(TV_ADB)), "pipup": bool(tv.get(TV_PIPUP)),
+            "plex": plex_remote_ok(hass, tv.get(TV_PLEX))}
+
+
+def describe_commands(hass: HomeAssistant, tv: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each command group: what Auto uses on this TV now, what it's set to, and the integrations it can use."""
+    route, have = route_for(hass, tv), _vias(hass, tv)
+    rem, adb, pip = have["remote"] and bool(_remote_entity(hass, tv)), have["adb"], route in ("pipup", "open")
+    keys = rem or adb
+    fast = "Android TV Remote" if rem else "ADB"
+    learned = keys_first(hass, tv)
+    via_pipup = (f"{fast} keys (learned: PiPup's don't take here)" if learned and keys else
+                 f"PiPup; {fast} keys when PiPup can't see the playback" if keys else "PiPup")
+    on_room = " (the room first)" if tv.get(TV_POWER) or tv.get(TV_STATUS) else ""
+    auto = {
+        "playpause": via_pipup if pip else "ADB" if route == "adb" else "Plex player" if route == "plex" else "—",
+        "stop": (via_pipup.replace("keys", "Back") if pip else "ADB Back" if route == "adb" else "Plex player" if route == "plex" else "—"),
+        "home": "PiPup (ADB if refused)" if pip else "ADB" if route == "adb" else "—",
+        "jump": (f"{fast} keys, 1–2 presses" if pip and (learned or keys) else "PiPup seek" if pip else "ADB keys" if route == "adb"
+                 else "Plex player" if route == "plex" else "—"),
+        "seek": ("ADB: every press in one command" if adb and (learned or pip or route == "adb") else
+                 "Android TV Remote presses" if rem else "PiPup seek" if pip else "Plex player" if route == "plex" else "—"),
+        "wake": ("PiPup" if have["pipup"] else "Android TV Remote" if rem else "ADB wake key" if adb else "—") + on_room,
+        "sleep": ("ADB sleep key" if adb else "Android TV Remote" if rem else "—") + (" (the room first)" if tv.get(TV_POWER) else ""),
+        "volume": (f"Volume player {tv[TV_VOLUME]}" if tv.get(TV_VOLUME) else "PiPup" if have["pipup"] else "ADB keys" if adb else
+                   "Plex player" if have["plex"] else "—"),
+    }
+    return [{"id": g, "name": name, "auto": auto[g], "set": mapped(tv, g),
+             "choices": [v for v in vias if have.get(v)]} for g, (name, vias) in CMD_ACTIONS.items()]
+
+
+async def _forced(hass: HomeAssistant, tv: dict[str, Any], via: str, action: str, value: float | None) -> None:
+    """A command sent through the integration the TV's command mapping names for it."""
+    group = ACTION_GROUP[action]
+    playing = any(v[0] == "playing" for v in _snap(hass, tv).values())
+    if action == "play_pause":
+        action = "pause" if playing else "play"
+    keycode = {"play": "MEDIA_PLAY", "pause": "MEDIA_PAUSE", "stop": "BACK", "home": "HOME",
+               "volume_up": "VOLUME_UP", "volume_down": "VOLUME_DOWN", "mute": "VOLUME_MUTE"}.get(action)
+    if group in ("jump", "seek") and via in ("remote", "adb"):
+        pos = position(hass, tv)
+        if pos is None:
+            raise HomeAssistantError(f"{_name(tv)}: can't jump, the Plex app isn't saying where it is")
+        move = float(value or 0) if action == "skip" else max(0.0, float(value or 0)) - pos
+
+        async def press(k: str) -> None:
+            if via == "adb":
+                await _svc(hass, "androidtv", "adb_command", {"command": "input keyevent KEYCODE_" + REMOTE_KEYS[k]}, tv[TV_ADB])
+            else:
+                await _svc(hass, "remote", "send_command", {"command": REMOTE_KEYS[k]}, _remote_entity(hass, tv))
+        await _skip_keys(hass, tv, press, move, pos)
+        return
+    if via == "remote":
+        rem = _remote_entity(hass, tv)
+        if group == "wake":
+            await _svc(hass, "media_player", "turn_on", {}, tv[TV_REMOTE])
+        elif group == "sleep":
+            await _svc(hass, "media_player", "turn_off", {}, tv[TV_REMOTE])
+        elif keycode and rem:
+            await _svc(hass, "remote", "send_command", {"command": keycode}, rem)
+        else:
+            raise HomeAssistantError(f"{_name(tv)}: the Android TV Remote can't do {action} (is its remote entity there?)")
+    elif via == "adb":
+        code = {"wake": "WAKEUP", "sleep": "SLEEP"}.get(group) or keycode
+        if not code:
+            raise HomeAssistantError(f"{_name(tv)}: ADB can't do {action}")
+        await _svc(hass, "androidtv", "adb_command", {"command": f"input keyevent KEYCODE_{code}"}, tv[TV_ADB])
+    elif via == "pipup":
+        pip = tv[TV_PIPUP]
+        if group == "playpause":
+            await _svc(hass, "media_player", f"media_{action}", {}, pip)
+        elif action in ("stop", "home"):
+            await _svc(hass, "pipup", "send_key", {"key": "back" if action == "stop" else "home"}, pip)
+        elif action == "skip":
+            await _svc(hass, "pipup", "seek", {"offset": float(value or 0)}, pip)
+        elif action == "seek":
+            await _svc(hass, "media_player", "media_seek", {"seek_position": max(0.0, float(value or 0))}, pip)
+        elif group == "wake":
+            await _svc(hass, "media_player", "turn_on", {}, pip)
+        elif group == "sleep":   # the sleep key (standby), never PiPup's turn off (a deep sleep)
+            await _svc(hass, "pipup", "send_key", {"key": "sleep"}, pip)
+        elif action == "volume_set":
+            await _svc(hass, "media_player", "volume_set", {"volume_level": max(0.0, min(1.0, float(value or 0)))}, pip)
+        elif action == "mute":
+            st = hass.states.get(pip)
+            await _svc(hass, "media_player", "volume_mute", {"is_volume_muted": not bool(st and st.attributes.get("is_volume_muted"))}, pip)
+        else:
+            await _svc(hass, "media_player", action, {}, pip)
+    elif via == "plex":
+        ent = tv[TV_PLEX]
+        if group == "playpause" or action == "stop":
+            await _svc(hass, "media_player", f"media_{action}", {}, ent)
+        elif action in ("skip", "seek"):
+            st = hass.states.get(ent)
+            pos = float((st and st.attributes.get("media_position")) or 0)
+            to = pos + float(value or 0) if action == "skip" else float(value or 0)
+            await _svc(hass, "media_player", "media_seek", {"seek_position": max(0.0, to)}, ent)
+        elif action in ("volume_up", "volume_down"):
+            await _svc(hass, "media_player", action, {}, ent)
+        else:
+            raise HomeAssistantError(f"{_name(tv)}: the Plex player can't do {action}")
+
+
 def _tv_key(tv: dict[str, Any]) -> str:
     return tv.get(TV_NAME) or tv.get(TV_PIPUP) or tv.get(TV_ADB) or ""
 
@@ -487,9 +640,14 @@ async def _skip_keys(hass: HomeAssistant, tv: dict[str, Any], key, delta: float,
         adb = tv.get(TV_ADB)
         presses = ["fast_forward"] * a + ["rewind"] * b
         rem = _remote_entity(hass, tv)
-        if rem:   # the Android TV Remote: every press in one call
-            await _svc(hass, "remote", "send_command", {"command": [REMOTE_KEYS[k] for k in presses], "delay_secs": 0.15}, rem)
-        elif _has(hass, adb) and hass.states.get(adb).state not in ("off", "unavailable"):
+        adb_ok = _has(hass, adb) and hass.states.get(adb).state not in ("off", "unavailable")
+        via = mapped(tv, "seek" if len(presses) > 2 else "jump")
+        # One or two presses: the Android TV Remote (fastest). More (a seek): one ADB command with every press,
+        # which the Plex app takes in full; spaced presses from the Remote get dropped (.167–.170).
+        use_rem = rem and (via == "remote" or (via != "adb" and (len(presses) <= 2 or not adb_ok)))
+        if use_rem:
+            await _svc(hass, "remote", "send_command", {"command": [REMOTE_KEYS[k] for k in presses], "delay_secs": 0.3}, rem)
+        elif adb_ok:
             codes = [{"fast_forward": "KEYCODE_MEDIA_FAST_FORWARD", "rewind": "KEYCODE_MEDIA_REWIND"}[k] for k in presses]
             for i in range(0, len(codes), 60):   # Android's input takes many key codes at once
                 await _svc(hass, "androidtv", "adb_command", {"command": "input keyevent " + " ".join(codes[i:i + 60])}, adb)
@@ -638,6 +796,10 @@ def _fresh(before: dict, now: dict) -> tuple[str, float, float] | None:
 
 async def control(hass: HomeAssistant, tv: dict[str, Any], action: str, value: float | None = None) -> None:
     """play | pause | play_pause | stop (= Back) | home | seek (seconds) | skip (± seconds) | volume_up | volume_down | mute | power_on | power_off."""
+    via = mapped(tv, ACTION_GROUP.get(action, ""))
+    if via != "auto" and action not in ("power_on", "power_off"):   # the TV's command mapping names the integration
+        await _forced(hass, tv, via, action, value)
+        return
     route = route_for(hass, tv)
     if route is None and action not in VOLUME_ACTIONS:
         raise HomeAssistantError(f"{tv.get(TV_NAME) or 'This TV'} has no usable player")

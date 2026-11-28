@@ -31,7 +31,7 @@ SORTS = {"title": "titleSort:asc", "added": "addedAt:desc", "year": "year:desc",
          "viewed": "lastViewedAt:desc", "released": "originallyAvailableAt:desc"}
 KINDS = ("movie", "show")
 INTEGRATIONS = ["plex", "pipup", "androidtv", "androidtv_remote", "cast", "tautulli", "tautulli_active_streams",
-                "sonarr", "radarr", "plex_recently_added", "upcoming_media"]
+                "sonarr", "radarr", "plex_recently_added", "upcoming_media", "easy_av_control"]
 
 
 @callback
@@ -39,7 +39,7 @@ def async_register(hass: HomeAssistant) -> None:
     """Register the commands and the image view (once)."""
     for fn in (ws_config, ws_items, ws_hubs, ws_item, ws_random, ws_sessions, ws_search, ws_filters, ws_plex_hubs, ws_letters, ws_calendar,
                ws_resumes, ws_resume_forget, ws_app_media, ws_log, ws_log_clear, ws_tv_update, ws_sleep, ws_markers, ws_av, ws_av_pending,
-               ws_demos, ws_demos_clips, ws_demos_settings, ws_demos_label, ws_demos_collection, ws_demos_subscribe):
+               ws_commands, ws_demos, ws_demos_clips, ws_demos_settings, ws_demos_label, ws_demos_collection, ws_demos_subscribe):
         websocket_api.async_register_command(hass, fn)
     hass.http.register_view(PlexImageView())
 
@@ -56,7 +56,7 @@ EDIT_ENTITY = {TV_PIPUP: ("media_player",), TV_ADB: ("media_player",), TV_REMOTE
 EDIT_TEXT = (TV_NAME, TV_USER, TV_POWER_ON, TV_POWER_OFF, TV_READY, TV_BUSY, TV_FAIL)
 EDIT_NUM = {TV_SKIP_FWD: (5, 600, 30), TV_SKIP_BACK: (5, 600, 10), TV_READY_S: (10, 900, 120)}
 EDIT_BOOL = (TV_ROOM_OFF,)
-EDITABLE = (*EDIT_ENTITY, *EDIT_TEXT, *EDIT_NUM, *EDIT_BOOL, TV_ROUTE, TV_AV, "av_play")
+EDITABLE = (*EDIT_ENTITY, *EDIT_TEXT, *EDIT_NUM, *EDIT_BOOL, TV_ROUTE, TV_AV, "av_play", "cmd_map")
 
 
 def apply_tv_changes(tv: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -120,6 +120,13 @@ def apply_tv_changes(tv: dict[str, Any], changes: dict[str, Any]) -> dict[str, A
                 out[k] = v
             else:
                 out.pop(k, None)
+        elif k == "cmd_map":   # the command mapping: {group: via}; only the overrides are kept
+            from .play import check_cmd_map  # noqa: PLC0415
+            m = check_cmd_map(v)
+            if m:
+                out[k] = m
+            else:
+                out.pop(k, None)
         elif k == TV_ROUTE:
             if empty or v == "auto":
                 out.pop(k, None)
@@ -130,6 +137,20 @@ def apply_tv_changes(tv: dict[str, Any], changes: dict[str, Any]) -> dict[str, A
     if not any(out.get(k) for k in (TV_PIPUP, TV_ADB, TV_PLEX)):
         raise ValueError("A TV needs a PiPup, ADB or Plex player")
     return out
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/commands", vol.Optional("entry_id"): str, vol.Required("tv"): str})
+@callback
+def ws_commands(hass: HomeAssistant, connection, msg) -> None:
+    """A TV's command mapping: per command group, what Auto uses now, what it's set to, and the choices."""
+    from .play import VIA_NAMES, describe_commands  # noqa: PLC0415
+    try:
+        entry = _entry(hass, msg.get("entry_id"))
+        tv = _tv(entry, msg["tv"])
+    except (LookupError, HomeAssistantError) as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    connection.send_result(msg["id"], {"commands": describe_commands(hass, tv), "names": VIA_NAMES})
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/tv_update", vol.Optional("entry_id"): str,

@@ -579,3 +579,75 @@ async def test_learns_keys_first_after_one_retry(hass):
         pip_calls.clear(); adb.clear()
         await play.control(hass, tv, "play")
     assert pip_calls == [] and adb == ["input keyevent KEYCODE_MEDIA_PLAY"], "then: the key at once"
+
+
+def _remote_dev(hass):
+    """An Android TV Remote device with its media player and remote.* entity."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    entry = MockConfigEntry(domain="androidtv_remote")
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("androidtv_remote", "x")})
+    reg = er.async_get(hass)
+    mp = reg.async_get_or_create("media_player", "androidtv_remote", "x_mp", device_id=dev.id, config_entry=entry)
+    rm = reg.async_get_or_create("remote", "androidtv_remote", "x_rm", device_id=dev.id, config_entry=entry)
+    hass.states.async_set(mp.entity_id, "on")
+    hass.states.async_set(rm.entity_id, "on")
+    return mp.entity_id, rm.entity_id
+
+
+async def test_seek_presses_in_one_adb_batch_jumps_on_the_remote(hass):
+    from datetime import datetime, timezone
+    sent = []
+    hass.services.async_register("remote", "send_command", lambda call: sent.append(("remote", call.data["command"])))
+    hass.services.async_register("androidtv", "adb_command", lambda call: sent.append(("adb", call.data["command"])))
+    mp, _rm = _remote_dev(hass)
+    _pip(hass)
+    hass.states.async_set("media_player.adb", "idle")
+    hass.states.async_set("media_player.plex", "playing", {"media_position": 640, "media_duration": 3600,
+                                                            "media_position_updated_at": datetime.now(timezone.utc).isoformat()})
+    tv = {"name": "LR", "pipup": "media_player.pip", "plex_client": "media_player.plex", "adb": "media_player.adb", "remote": mp}
+    with patch("asyncio.sleep"):
+        await play.control(hass, tv, "skip", 30)
+        play._LAST_SEEK.clear()
+        await play.control(hass, tv, "seek", 300)
+    await hass.async_block_till_done()
+    assert sent[0] == ("remote", ["MEDIA_FAST_FORWARD"]), "a jump: the Remote"
+    assert sent[1][0] == "adb" and sent[1][1].count("KEYCODE_MEDIA_REWIND") >= 30, "a seek: every press in one ADB command"
+
+
+async def test_command_mapping_overrides(hass):
+    from datetime import datetime, timezone
+    sent = []
+    for d, s_ in (("remote", "send_command"), ("androidtv", "adb_command"), ("media_player", "media_pause"),
+                  ("media_player", "turn_on"), ("pipup", "send_key"), ("pipup", "seek")):
+        hass.services.async_register(d, s_, lambda call, d=d, s_=s_: sent.append((d, s_, call.data.get("command") or call.data.get("key") or call.data.get("offset"))))
+    mp, _rm = _remote_dev(hass)
+    _pip(hass, playing=True)
+    hass.states.async_set("media_player.adb", "idle")
+    hass.states.async_set("media_player.plex", "playing", {"media_position": 600, "media_duration": 3600,
+                                                            "media_position_updated_at": datetime.now(timezone.utc).isoformat()})
+    tv = {"name": "LR", "pipup": "media_player.pip", "plex_client": "media_player.plex", "adb": "media_player.adb", "remote": mp,
+          "cmd_map": {"playpause": "adb", "stop": "remote", "jump": "pipup", "wake": "remote", "sleep": "pipup"}}
+    with patch("asyncio.sleep"):
+        await play.control(hass, tv, "play_pause")
+        await play.control(hass, tv, "stop")
+        await play.control(hass, tv, "skip", -10)
+        await play.power_on(hass, tv)
+        await play.power_off(hass, tv)
+    await hass.async_block_till_done()
+    assert sent == [("androidtv", "adb_command", "input keyevent KEYCODE_MEDIA_PAUSE"), ("remote", "send_command", "BACK"),
+                    ("pipup", "seek", -10.0), ("media_player", "turn_on", None), ("pipup", "send_key", "sleep")], sent
+
+
+def test_cmd_map_checked_and_described(hass):
+    assert play.check_cmd_map({"playpause": "remote", "stop": "auto"}) == {"playpause": "remote"}
+    for bad in ({"warp": "adb"}, {"home": "plex"}, "x"):
+        with pytest.raises(ValueError):
+            play.check_cmd_map(bad)
+    _pip(hass)
+    hass.states.async_set("media_player.adb", "idle")
+    tv = {"name": "T", "pipup": "media_player.pip", "adb": "media_player.adb", "cmd_map": {"seek": "adb"}}
+    d = {x["id"]: x for x in play.describe_commands(hass, tv)}
+    assert d["seek"]["set"] == "adb" and d["playpause"]["set"] == "auto" and "remote" not in d["playpause"]["choices"]
+    assert d["sleep"]["auto"].startswith("ADB") and set(d) == set(play.CMD_ACTIONS)

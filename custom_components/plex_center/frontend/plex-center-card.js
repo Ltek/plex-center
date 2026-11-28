@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.28.170
+// Version: v2026.11.28.171
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.28.170';
+const BUILD_NUMBER = 'v2026.11.28.171';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -5378,6 +5378,20 @@ Object.assign(PlexCenterCard.prototype, {
 // ------------------------------------------------------------------------------------------- editor
 
 const EDITOR_CSS = `
+.plce-tvchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+.plce-tvchip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  border: 1px solid transparent; background: rgba(127,127,127,.18); color: var(--primary-text-color); white-space: nowrap; }
+.plce-tvchip.ok { background: color-mix(in srgb, var(--success-color, #43a047) 22%, transparent); border-color: var(--success-color, #43a047); }
+.plce-tvchip.bad { background: color-mix(in srgb, var(--error-color, #db4437) 18%, transparent); border-color: var(--error-color, #db4437); }
+.plce-tvchip.live { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+.plce-tvchip.idle { background: rgba(127,127,127,.25); }
+.plce-tvchip.missing { background: none; border: 1px dashed var(--secondary-text-color); color: var(--secondary-text-color); }
+.plce-tvchip.none { background: none; border-color: rgba(127,127,127,.3); color: var(--secondary-text-color); opacity: .7; text-decoration: line-through; }
+.plce-tvparts { margin: 8px 0 4px; }
+.plce-cmdmap { display: flex; flex-direction: column; gap: 6px; }
+.plce-cmdrow { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: rgba(127,127,127,.08); }
+.plce-cmdname { flex: 1; min-width: 0; display: flex; flex-direction: column; } .plce-cmdname small { color: var(--secondary-text-color); font-size: 12px; }
+.plce-cmdrow select { flex: 0 0 auto; max-width: 48%; }
 .plce-lay { display: grid; gap: 6px; margin: 6px 0 10px; }
 .plce-lrow { display: flex; gap: 6px; align-items: center; }
 .plce-lrow-b { flex: 1; display: flex; gap: 4px; min-width: 0; }
@@ -5639,7 +5653,10 @@ const INTEGRATION_USES = {
   radarr: ['Radarr', 'its upcoming sensor can be a Home row'],
   plex_recently_added: ['Plex Recently Added', 'can be a Home row'],
   upcoming_media: ['Upcoming media', 'can be a Home row'],
+  easy_av_control: ['Easy AV Control', 'powers each TV\'s room on and off (the Activity button, Play when ready)'],
 };
+/** Integrations that serve one TV each (shown with a chip per TV), and the TV setting that names its entity. */
+const DEVICE_INTEGRATIONS = { pipup: 'pipup', androidtv: 'adb', androidtv_remote: 'remote', plex: 'plex_client', cast: 'cast', easy_av_control: 'av' };
 const REVEAL_KEYS = new Set(['calendar', 'watching_resume', 'hold_play', 'np_auto_close', 'np_volume', 'watching_home', 'watching_cal', 'watching_lib', 'watching_coll_home', 'watching_coll_cal', 'watching_coll_lib', 'page_style', ...PAGE_ALL.filter((k) => !/_px$|_blur$|_spread$|_opacity$|_width$|_x$|_y$|radius|height|gap/.test(k)), ...SCREENS.flatMap(([sc]) => [`${sc}_header`, `${sc}_now_playing`]), 'up_next', 'tv_label', 'surprise', 'surprise_style', 'fit_screen', ...SCREENS.map(([sc]) => `home_fill_${sc}`), 'layout', 'image_style', 'now_playing', 'tv_picker', 'lock', 'client_choice', 'card_shadow']);
 
 class PlexCenterCardEditor extends HTMLElement {
@@ -5848,18 +5865,26 @@ class PlexCenterCardEditor extends HTMLElement {
     const txt = (k, label, ph) => `<div class="plce-row plce-nowrap"><label class="lbl">${label}</label><input type="text" data-tvset="${esc(t.id)}|${k}" value="${esc(set[k] ?? '')}" placeholder="${esc(ph)}"${dis}></div>`;
     const num = (k, label, def) => `<div class="plce-row plce-nowrap"><label class="lbl">${label}</label><input type="number" data-tvset="${esc(t.id)}|${k}" value="${esc(set[k] ?? def)}" style="width:6em"${dis}> s</div>`;
     const room = !!(set.power_entity || set.status_entity);
-    return `${txt('name', 'Name', t.name)}${txt('plex_user', 'Plex user', 'server owner')}
-      <div class="plce-group">Players</div>
-      ${ent('pipup', 'PiPup', 'plce-dl-pipup')}${ent('adb', 'ADB', 'plce-dl-androidtv')}${ent('remote', 'Android TV Remote', 'plce-dl-androidtv_remote')}
-      ${ent('cast', 'Cast', 'plce-dl-cast')}${ent('plex_client', 'Plex player', 'plce-dl-plex')}
-      <div class="plce-row plce-nowrap"><label class="lbl">Play with</label><select data-tvset="${esc(t.id)}|route"${dis}>${[['auto', 'Automatic'], ['pipup', 'PiPup'], ['adb', 'ADB'], ['plex', 'Plex remote control']]
+    const PARTS = [['players', 'Players'], ['commands', 'Command mappings'], ['options', 'Playback Command Options'], ['auto', 'Automations']];
+    const part = (this._tvPart ||= {})[t.id] || 'players';
+    const head = `${txt('name', 'Name', t.name)}${txt('plex_user', 'Plex user', 'server owner')}
+      <div class="plce-chiprow plce-tvparts">${PARTS.map(([v, n]) => `<button class="plce-pick${v === part ? ' on' : ''}" data-tvpart="${esc(t.id)}|${v}">${n}</button>`).join('')}</div>`;
+    if (part === 'commands') return head + this._cmdMapBody(t, dis);
+    if (part === 'options') {
+      return `${head}<div class="plce-row plce-nowrap"><label class="lbl">Play with</label><select data-tvset="${esc(t.id)}|route"${dis}>${[['auto', 'Automatic'], ['pipup', 'PiPup'], ['adb', 'ADB'], ['plex', 'Plex remote control']]
         .map(([v, n]) => `<option value="${v}"${(set.route || 'auto') === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
         <span class="plce-badge">now: ${esc({ pipup: 'PiPup', adb: 'ADB', plex: 'Plex', open: 'PiPup (opens only)' }[t.route] || 'no player')}</span></div>
+      <p class="plce-hint">How titles are opened. Each playback command's own integration is under Command mappings.</p>
       <div class="plce-group">Volume</div>
       ${ent('volume_entity', 'Volume player', 'plce-dl-mp', "the TV's own")}
       <div class="plce-group">Seeking with skip keys</div>
-      <p class="plce-hint">When a TV's Plex app can't seek exactly (the SHIELD): how far one press goes in its Plex app (Plex: Settings → Player).</p>
-      ${num('skip_forward', 'Skip forward', 30)}${num('skip_back', 'Skip back', 10)}
+      <p class="plce-hint">When a TV's Plex app can't seek exactly (the SHIELD, the TCLs): how far one press goes in its Plex app (Plex: Settings → Player). A jump of 1–2 presses goes through the Android TV Remote; a seek sends every press in one ADB command.</p>
+      ${num('skip_forward', 'Skip forward', 30)}${num('skip_back', 'Skip back', 10)}`;
+    }
+    if (part === 'auto') {
+      return `${head}<div class="plce-group">At the credits</div>
+      <p class="plce-hint">When the final credits start (Plex's credits marker), run this scene or script, for example to bring the lights up. Automations can also use the plex_center_credits_started event.</p>
+      ${ent('credits_entity', 'Run', 'plce-dl-credits', 'scene or script')}
       ${this._avSetting(t, dis)}
       <div class="plce-group">Room (a theater with several devices)</div>
       <p class="plce-hint">Without Easy AV Control: what turns the room on and off, and when it's ready.</p>
@@ -5868,10 +5893,26 @@ class PlexCenterCardEditor extends HTMLElement {
       ${ent('status_entity', 'Room status', 'plce-dl-status')}
       ${room ? `${txt('ready_value', 'Ready value', 'on')}${txt('busy_value', 'Starting value', 'starting')}${txt('fail_value', 'Failure value', 'error')}
         ${num('ready_wait', 'Wait for ready', 120)}
-        <label class="plce-check"><input type="checkbox" data-tvset="${esc(t.id)}|room_off"${set.room_off ? ' checked' : ''}${dis}>The room turns the TV off</label>` : ''}
-      <div class="plce-group">At the credits</div>
-      <p class="plce-hint">When the final credits start (Plex's credits marker), run this scene or script, for example to bring the lights up. Automations can also use the plex_center_credits_started event.</p>
-      ${ent('credits_entity', 'Run', 'plce-dl-credits', 'scene or script')}`;
+        <label class="plce-check"><input type="checkbox" data-tvset="${esc(t.id)}|room_off"${set.room_off ? ' checked' : ''}${dis}>The room turns the TV off</label>` : ''}`;
+    }
+    return `${head}
+      ${ent('pipup', 'PiPup', 'plce-dl-pipup')}${ent('adb', 'ADB', 'plce-dl-androidtv')}${ent('remote', 'Android TV Remote', 'plce-dl-androidtv_remote')}
+      ${ent('cast', 'Cast', 'plce-dl-cast')}${ent('plex_client', 'Plex player', 'plce-dl-plex')}
+      <p class="plce-hint">The Plex player only exists in Home Assistant once the TV has played something since it started.</p>`;
+  }
+  /** A TV's command mapping: per command, what Auto uses now, and an override (only the integrations it has). */
+  _cmdMapBody(t, dis) {
+    const k = t.id, got = (this._cmdEd ||= {})[k];
+    if (!got && this._hass) {
+      this._cmdEd[k] = { loading: true };
+      ws(this._hass, 'commands', { tv: t.id }).then((r) => { this._cmdEd[k] = r; this._render(); }).catch((e) => { this._cmdEd[k] = { failed: e?.message || String(e) }; this._render(); });
+    }
+    if (!got || got.loading) return '<p class="plce-hint">Loading…</p>';
+    if (got.failed) return `<p class="plce-hint" style="color:var(--ltek-c-error)">${esc(got.failed)} (restart Home Assistant after updating Plex Center).</p>`;
+    const names = got.names || {};
+    return `<p class="plce-hint">Which integration each command goes through on this TV. <b>Auto</b> is Plex Center's own choice (what it uses now is shown); pick another when this TV works better with it. Only the integrations this TV has are offered.</p>
+      <div class="plce-cmdmap">${(got.commands || []).map((c) => `<div class="plce-cmdrow"><div class="plce-cmdname"><b>${esc(c.name)}</b><small>Auto: ${esc(c.auto)}</small></div>
+        <select data-cmdmap="${esc(t.id)}|${esc(c.id)}"${dis}>${['auto', ...c.choices].map((v) => `<option value="${v}"${v === c.set ? ' selected' : ''}>${esc(names[v] || v)}</option>`).join('')}</select></div>`).join('')}</div>`;
   }
   /** Something to look at for a TV: a player that's missing or unavailable. */
   _tvWarn(t) {
@@ -6854,11 +6895,40 @@ class PlexCenterCardEditor extends HTMLElement {
   }
 
   _integrationsBody() {
-    const found = new Set(this._conf?.integrations || []);
-    return `<p class="plce-hint">What Home Assistant has, and what Plex Center does with it.</p>
-      <div class="plce-list">${Object.entries(INTEGRATION_USES).map(([k, [name, use]]) => `<div class="plce-item"><div class="plce-item-h">
+    const found = new Set(this._conf?.integrations || []), tvs = this._conf?.tvs || [], states = this._hass?.states || {};
+    tvs.forEach((t) => { if (!this._avEd?.[`av:${t.id}`] && this._hass) this._avSetting(t, ''); });
+    const chip = (t, key) => {
+      if (key === 'av') {
+        const r = this._avEd?.[`av:${t.id}`];
+        if (!r || r.loading) return `<span class="plce-tvchip none" title="Looking…">${esc(t.name)}</span>`;
+        return r.room ? `<span class="plce-tvchip ok" title="Room: ${esc(r.name)}">${esc(t.name)} · ${esc(r.name)}</span>` : `<span class="plce-tvchip none" title="No room">${esc(t.name)}</span>`;
+      }
+      const e = t.settings?.[key];
+      if (!e) return `<span class="plce-tvchip none" title="Not set for this TV">${esc(t.name)}</span>`;
+      const st = states[e];
+      if (!st) return `<span class="plce-tvchip missing" title="${esc(e)}: ${key === 'plex_client' ? 'appears in Home Assistant when the TV plays' : 'missing'}">${esc(t.name)}</span>`;
+      const bad = ['unavailable', 'unknown'].includes(st.state), live = ['playing', 'paused', 'buffering'].includes(st.state);
+      const cls = key === 'plex_client' ? (live ? 'live' : bad ? 'idle' : 'idle') : bad || st.state === 'off' ? 'bad' : 'ok';
+      return `<span class="plce-tvchip ${cls}" title="${esc(e)}: ${esc(st.state)}">${esc(t.name)}</span>`;
+    };
+    const item = (k, extra = '') => { const [name, use] = INTEGRATION_USES[k]; return `<div class="plce-item"><div class="plce-item-h">
         <ha-icon icon="${found.has(k) ? 'mdi:check-circle' : 'mdi:circle-outline'}"></ha-icon><span class="plce-name">${esc(name)}</span>
-        <span class="plce-badge">${found.has(k) ? 'found' : 'not installed'}</span></div><p class="plce-hint" style="margin:0">${esc(use)}</p></div>`).join('')}</div>
+        <span class="plce-badge">${found.has(k) ? 'found' : 'not installed'}</span></div><p class="plce-hint" style="margin:0">${esc(use)}</p>${extra}</div>`; };
+    const keys = Object.keys(INTEGRATION_USES);
+    const dev = keys.filter((k) => DEVICE_INTEGRATIONS[k] && found.has(k));
+    const sys = keys.filter((k) => !DEVICE_INTEGRATIONS[k] && found.has(k));
+    const none = keys.filter((k) => !found.has(k));
+    const devHtml = dev.map((k) => {
+      const key = DEVICE_INTEGRATIONS[k], used = tvs.some((t) => (key === 'av' ? this._avEd?.[`av:${t.id}`]?.room : t.settings?.[key]));
+      return item(k, `<div class="plce-tvchips">${tvs.map((t) => chip(t, key)).join('')}${used ? '' : '<span class="plce-hint">found, no TV uses it</span>'}</div>`);
+    }).join('');
+    return `<p class="plce-hint">What Home Assistant has, and what Plex Center does with it.</p>
+      <div class="plce-group">Device specific</div>
+      <p class="plce-hint">A chip per TV: <span class="plce-tvchip ok">set and on</span> <span class="plce-tvchip bad">off or unavailable</span> <span class="plce-tvchip live">playing</span> <span class="plce-tvchip idle">set, not playing</span> <span class="plce-tvchip missing">set, not in Home Assistant yet</span> <span class="plce-tvchip none">not set</span></p>
+      <div class="plce-list">${devHtml || '<p class="plce-hint">None found.</p>'}</div>
+      <div class="plce-group">General system</div>
+      <div class="plce-list">${sys.map((k) => item(k)).join('') || '<p class="plce-hint">None found.</p>'}</div>
+      ${none.length ? `<div class="plce-group">Not installed</div><p class="plce-hint">${none.map((k) => esc(INTEGRATION_USES[k][0])).join(' · ')}</p>` : ''}
       ${this._conf ? `<p class="plce-hint">Plex Center ${esc(this._conf.version)} · card ${BUILD_NUMBER}</p>` : ''}`;
   }
 
@@ -7241,6 +7311,14 @@ class PlexCenterCardEditor extends HTMLElement {
     all('[data-dmeopen]', (el) => el.addEventListener('click', () => {
       const t = (this._conf?.tvs || []).find((x) => x.id === this._dmTvCur);
       if (t) openDemoBuilder(this._hass, t, () => this._dmEdLoad(t.id, true));
+    }));
+    all('[data-tvpart]', (b) => b.addEventListener('click', () => { const [id, v] = b.dataset.tvpart.split('|'); (this._tvPart ||= {})[id] = v; this._render(); }));
+    all('[data-cmdmap]', (el) => el.addEventListener('change', () => {
+      const [id, g] = el.dataset.cmdmap.split('|');
+      const cur = Object.fromEntries(((this._cmdEd?.[id]?.commands) || []).filter((c) => c.set && c.set !== 'auto').map((c) => [c.id, c.set]));
+      if (el.value === 'auto') delete cur[g]; else cur[g] = el.value;
+      delete this._cmdEd[id];
+      this._saveTv(id, 'cmd_map', cur);
     }));
     all('[data-tvset]', (el) => el.addEventListener('change', () => {
       const [id, key] = el.dataset.tvset.split('|');

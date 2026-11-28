@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.11.28.171
+
+- Fixed: **seeking jumped around and missed** (the seek bar and Seek; since .167). The presses went through the Android TV Remote one by one, and the Plex app dropped some. A seek (more than two presses) now sends every Fast forward / Rewind press in one ADB command again, as in .113, and lands as it did then. Jumps of one or two presses (±10 / ±30) still go through the Android TV Remote, which is fastest.
+- **Command mappings** (card editor → TVs → a TV → Command mappings): for each command (pause / play, stop, home, jump, seek, wake, sleep, volume), what Auto uses on that TV now, and an override: Android TV Remote, ADB, PiPup or the Plex player, only those the TV has. Kept by Plex Center per TV. Sleep through PiPup uses its sleep key (standby), never its turn off.
+- **TVs**: each TV's settings in four parts, picked with chips: **Players**, **Command mappings**, **Playback Command Options** (Play with, volume player, skip lengths) and **Automations** (At the credits, Easy AV Control, room power / status).
+- **Integrations found** in three sections: **Device specific** (with a chip for each TV it serves: on, off / unavailable, playing, not in Home Assistant yet, not set), **General system** and **Not installed**. Easy AV Control is listed.
+- Needs a Home Assistant restart (integration change).
+
 ## v2026.11.28.170
 
 - **The editor's preview shows the screen type picked in Screens → Editing**, at its real size (tablet landscape 1280×800, tablet portrait 800×1280, phone portrait 412×915, phone landscape 915×412), scaled down to fit the preview pane. Before, it showed the card's Layout setting with this browser window's orientation, squeezed into the pane. The Editing chips start on the card's Layout (Phone → phone portrait); the dot marks this device's own screen.

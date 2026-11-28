@@ -327,3 +327,13 @@ async def test_demo_sensor_and_select(ws, hass):
         await hass.async_block_till_done()
         assert hass.states.get(sel.entity_id) is None and hass.states.get(sen.entity_id) is None, "Demos off: gone"
         print("ENTITY IDS", sen.entity_id, sel.entity_id)
+
+
+async def test_command_mapping_ws(ws, hass):
+    r = await ws(type="plex_center/tv_update", tv="living_room_tv", changes={"cmd_map": {"playpause": "pipup", "seek": "auto"}})
+    assert r["success"], r
+    assert r["result"]["cmd_map"] == {"playpause": "pipup"}
+    r = await ws(type="plex_center/commands", tv="living_room_tv")
+    assert r["success"] and {x["id"]: x["set"] for x in r["result"]["commands"]}["playpause"] == "pipup"
+    r = await ws(type="plex_center/tv_update", tv="living_room_tv", changes={"cmd_map": {"home": "plex"}})
+    assert not r["success"]
