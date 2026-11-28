@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.28.174
+// Version: v2026.11.28.175
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.28.174';
+const BUILD_NUMBER = 'v2026.11.28.175';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2080,7 +2080,9 @@ const CARD_CSS = `
 .plc-ep.seen .plc-ep-txt { opacity: .7; }
 .plc-ep-img { position: relative; flex: none; width: 112px; aspect-ratio: 16 / 9; border: none; padding: 0; border-radius: 6px; background: #222 center / cover no-repeat; color: #fff; cursor: pointer; overflow: hidden; }
 .plc-ep-img > ha-icon { position: absolute; inset: 0; margin: auto; width: 30px; height: 30px; --mdc-icon-size: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(0,0,0,.5); }
-.plc-ep-txt { flex: 1 1 auto; min-width: 0; }
+.plc-ep-txt { flex: 1 1 auto; min-width: 0; cursor: pointer; border-radius: 6px; }
+.plc-ep-txt:hover .plc-t { color: var(--plc-a); }
+.plc-ep.cur { background: color-mix(in srgb, var(--plc-a) 12%, transparent); border-radius: 8px; }
 .plc-ep .plc-watched { top: 3px; right: 3px; }
 .plc-icon-gap { flex: none; width: 36px; }
 .plc.phone .plc-ep-img { width: 96px; }
@@ -2746,6 +2748,7 @@ class PlexCenterCard extends HTMLElement {
     this._root.addEventListener('focusin', (e) => { if (e.target.matches?.('[data-search]')) this._showRecent(); });
     this._root.addEventListener('focusout', (e) => { if (e.target.matches?.('[data-search]')) setTimeout(() => { if (!this._root.querySelector('[data-search]:focus')) this._root.querySelector('.plc-recent')?.remove(); }, 250); });
     this._root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this._root.querySelector('.plc-menu')) { this._closeMenu(); return; } });
+    this._root.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-epinfo]')) { e.preventDefault(); e.target.click(); } });
     this._root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('[data-search]')) { addRecent(e.target.value); this._root.querySelector('.plc-recent')?.remove(); } });
     for (const ev of ['pointerdown', 'keydown', 'input']) this._root.addEventListener(ev, (e) => { if (e.target.closest?.('.plc-sheet, .plc-detail')) this._armPopup(); }, true);
     this._renderAll();
@@ -4382,13 +4385,16 @@ Object.assign(PlexCenterCard.prototype, {
     const eps = season.episodes || [];
     this._lists.set('eps', eps);
     const nextKey = show.next?.key;
-    list.innerHTML = eps.map((e, i) => `<div class="plc-ep${e.key === nextKey ? ' next' : ''}${e.watched ? ' seen' : ''}">
+    const curKey = this._detailItem?.type === 'episode' ? this._detailItem.key : null;
+    list.innerHTML = eps.map((e, i) => `<div class="plc-ep${e.key === nextKey ? ' next' : ''}${e.watched ? ' seen' : ''}${e.key === curKey ? ' cur' : ''}">
       <button class="plc-ep-img" data-qplay="eps|${i}" data-direct title="${e.offset ? `Resume ${fmtTime(e.offset)}` : 'Play'}"${e.still ? ` style="background-image:url('${cssUrl(e.still)}')"` : ''}>
         <ha-icon icon="mdi:play"></ha-icon>${e.progress ? `<div class="plc-prog"><div style="width:${Math.min(100, Number(e.progress))}%"></div></div>` : ''}${e.watched ? '<span class="plc-watched" title="Watched"><ha-icon icon="mdi:check"></ha-icon></span>' : ''}</button>
-      <div class="plc-ep-txt"><div class="plc-t">${e.episode != null ? `${e.episode}. ` : ''}${esc(e.title)}</div>
+      <div class="plc-ep-txt" data-epinfo="${i}" role="button" tabindex="0" title="Show this episode's details"><div class="plc-t">${e.episode != null ? `${e.episode}. ` : ''}${esc(e.title)}</div>
         <div class="plc-s">${esc([e.duration ? fmtTime(e.duration) : '', e.offset ? `${fmtTime(e.offset)} watched` : '', e.key === nextKey ? 'Up next' : ''].filter(Boolean).join(' · '))}</div>
         ${e.summary ? `<div class="plc-lrow-sum">${esc(e.summary)}</div>` : ''}</div>
       ${e.offset || e.watched ? `<button class="plc-icon-btn" data-qrestart="eps|${i}" title="Start over"><ha-icon icon="mdi:restart"></ha-icon></button>` : '<span class="plc-icon-gap"></span>'}</div>`).join('') || '<div class="plc-msg">No episodes.</div>';
+    const cur = list.querySelector('.plc-ep.cur');   // the episode shown above: in view in the list
+    if (cur) list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - 8);
   },
 
   // ---- play
@@ -5215,6 +5221,18 @@ Object.assign(PlexCenterCard.prototype, {
     if ((el = t('[data-npfor]'))) { e.stopPropagation(); this._openNpFor(this._tvs().find((x) => x.id === el.dataset.npfor), true); return; }
     if (t('[data-remoteopen]')) { this._openRemote(); return; }
     if (t('.plc-vasheet .plc-tile') && !t('[data-qplay]')) this._closeSheet(true);
+    if ((el = t('[data-epinfo]'))) {
+      const ep = (this._lists.get('eps') || [])[Number(el.dataset.epinfo)], cur = this._detailItem;
+      if (ep?.key) {
+        const showKey = ep.show_key || (cur?.type === 'show' ? cur.key : cur?.show_key);
+        const e = { ...ep, type: ep.type || 'episode', show: ep.show || (cur?.type === 'show' ? cur.title : cur?.show), show_key: showKey };
+        this._lists.set('epdetail', [e]);
+        this._v.detail = { list: 'epdetail', i: 0 };
+        this._v.moreEps = e.key; this._v.seasonPicked = true;
+        this._renderDetail();
+      }
+      return;
+    }
     if (t('[data-moreeps]')) { const it = this._detailItem; this._v.moreEps = this._v.moreEps ? null : it?.key; this._v.seasonPicked = false; this._renderDetail(); return; }
     if ((el = t('[data-openshow]'))) { e.stopPropagation(); this._closeMenu?.(); this._openShow(el.dataset.openshow, el.dataset.showtitle); return; }
     const menu = this._root.querySelector('.plc-menu');
@@ -6967,7 +6985,7 @@ class PlexCenterCardEditor extends HTMLElement {
     }).join('');
     return `<p class="plce-hint">What Home Assistant has, and what Plex Center does with it.</p>
       <div class="plce-group">Device specific</div>
-      <p class="plce-hint">A chip per TV: <span class="plce-tvchip ok">set and on</span> <span class="plce-tvchip bad">off or unavailable</span> <span class="plce-tvchip live">playing</span> <span class="plce-tvchip idle">set, not playing</span> <span class="plce-tvchip missing">set, not in Home Assistant yet</span> <span class="plce-tvchip none">not set</span></p>
+      <p class="plce-hint plce-tvchips">A chip per TV: <span class="plce-tvchip ok">set and on</span> <span class="plce-tvchip bad">off or unavailable</span> <span class="plce-tvchip live">playing</span> <span class="plce-tvchip idle">set, not playing</span> <span class="plce-tvchip missing">set, not in Home Assistant yet</span> <span class="plce-tvchip none">not set</span></p>
       <div class="plce-list">${devHtml || '<p class="plce-hint">None found.</p>'}</div>
       <div class="plce-group">General system</div>
       <div class="plce-list">${sys.map((k) => item(k)).join('') || '<p class="plce-hint">None found.</p>'}</div>

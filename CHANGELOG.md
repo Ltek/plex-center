@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.28.175
+
+- **Episode list: tap an episode's text to show it in the banner.** The details above switch to that episode (title, picture, description, Play / Resume), the list stays open on the same season, and the episode is highlighted and scrolled into view. Works in a show's pane too. The picture still plays it at once.
+- **Editor → Integrations found:** the chip legend ("set and on", "playing" …) has space between the chips.
+
 ## v2026.11.28.174
 
 - **The Android TV Remote goes first** for Pause / Play, Stop (Back), Home and Jump ±10 / ±30 on any TV that has one, as the command-mapping tests found (0.4 s, every press taken on both TVs). Before, Auto tried PiPup first and only switched after PiPup failed once, so a press could take 5 s. A pause or play the TV doesn't show within 2 s is sent once more over ADB. TV settings → Commands shows the new Auto choices. Seek is unchanged until the seek tests are in.
