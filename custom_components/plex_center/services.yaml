@@ -26,6 +26,14 @@ play:
       default: true
       selector:
         boolean:
+    offset:
+      example: 300
+      selector:
+        number:
+          min: 0
+          max: 86400
+          unit_of_measurement: s
+          mode: box
 control:
   fields:
     tv:

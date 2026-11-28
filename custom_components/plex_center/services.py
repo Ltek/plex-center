@@ -17,7 +17,8 @@ from .play import control, open_app, start, trailer
 
 PLAY_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Optional("key"): vol.All(cv.string, vol.Match(r"^\d+$")),
                           vol.Optional("title"): cv.string, vol.Optional("mode", default="play"): vol.In(["play", "restart", "next"]),
-                          vol.Optional("activity"): cv.string, vol.Optional("start_room", default=True): cv.boolean})
+                          vol.Optional("activity"): cv.string, vol.Optional("start_room", default=True): cv.boolean,
+                          vol.Optional("offset"): vol.All(vol.Coerce(float), vol.Range(min=0, max=86400))})
 MARK_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Required("key"): vol.All(cv.string, vol.Match(r"^\d+$")),
                           vol.Required("watched"): cv.boolean})
 TRAILER_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Optional("key"): vol.All(cv.string, vol.Match(r"^\d+$")),
@@ -82,6 +83,21 @@ async def _resolve(hass: HomeAssistant, entry, tv: dict[str, Any], key: str | No
     return await entry.runtime_data.conn.async_call(tv.get(TV_USER), fetch)
 
 
+async def _resume_at(hass: HomeAssistant, entry, tv: dict[str, Any], item: dict[str, Any], offset: float) -> None:
+    """Open at `offset` s: stop what plays (its last report would overwrite the progress), set the item's progress
+    on the Plex server for the TV's user, then start() opens it with Resume."""
+    import asyncio  # noqa: PLC0415
+    from .play import _playing  # noqa: PLC0415
+    if _playing(hass, tv):
+        await control(hass, tv, "stop")
+        await asyncio.sleep(3)
+
+    def run(server):
+        server.fetchItem(int(item["key"])).updateProgress(int(offset * 1000), state="stopped")
+    await entry.runtime_data.conn.async_call(tv.get(TV_USER), run)
+    item["offset"] = offset
+
+
 def _logged(hass: HomeAssistant, name: str, fn):
     """Run an action; a failure goes to Plex Center's log (and Home Assistant's) with its cause, then on to the caller."""
     async def run(call: ServiceCall) -> None:
@@ -110,6 +126,8 @@ def async_register(hass: HomeAssistant) -> None:
         if not call.data.get("key") and not call.data.get("title"):
             raise HomeAssistantError("Give a key or a title")
         item = await _resolve(hass, entry, tv, call.data.get("key"), call.data.get("title"), call.data["mode"])
+        if call.data.get("offset") is not None and call.data["mode"] != "restart":
+            await _resume_at(hass, entry, tv, item, call.data["offset"])
         await start(hass, tv, item, "restart" if call.data["mode"] == "restart" else "play",
                     activity=call.data.get("activity"), start_room=call.data["start_room"])
 

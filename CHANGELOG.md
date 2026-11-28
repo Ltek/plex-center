@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.28.174
+
+- **The Android TV Remote goes first** for Pause / Play, Stop (Back), Home and Jump ±10 / ±30 on any TV that has one, as the command-mapping tests found (0.4 s, every press taken on both TVs). Before, Auto tried PiPup first and only switched after PiPup failed once, so a press could take 5 s. A pause or play the TV doesn't show within 2 s is sent once more over ADB. TV settings → Commands shows the new Auto choices. Seek is unchanged until the seek tests are in.
+- **`plex_center.play` takes `offset`** (seconds): it stops what's playing, sets the title's progress on the Plex server for the TV's user, then opens it with Resume. Used by the new "Resume at 5:00" seek test.
+
 ## v2026.11.28.173
 
 - **Readable text on accent-colored buttons**: Play / Resume, the play button on posters, Now playing's play button and the "New" flag now pick dark or white text from how light the accent is. Amber gets dark text (contrast about 8.8 : 1, was 2.2 : 1 with white); blue and purple keep white. The Play button's text is semi-bold.

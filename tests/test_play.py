@@ -528,6 +528,8 @@ async def test_shield_keys_through_the_android_tv_remote(hass):
 
     async def send(call):
         sent.append(call.data["command"])
+        if call.data["command"] == "MEDIA_PLAY":   # the TV took it
+            hass.states.async_set("media_player.plex", "playing", {"media_position": 600, "media_duration": 3600})
     hass.services.async_register("remote", "send_command", send)
     hass.services.async_register("androidtv", "adb_command", lambda call: sent.append(("adb", call.data["command"])))
     entry = MockConfigEntry(domain="androidtv_remote")
@@ -651,3 +653,69 @@ def test_cmd_map_checked_and_described(hass):
     d = {x["id"]: x for x in play.describe_commands(hass, tv)}
     assert d["seek"]["set"] == "adb" and d["playpause"]["set"] == "auto" and "remote" not in d["playpause"]["choices"]
     assert d["sleep"]["auto"].startswith("ADB") and set(d) == set(play.CMD_ACTIONS)
+
+
+async def test_remote_first_even_where_pipup_sees_the_playback(hass):
+    """The Living Room: PiPup reports the playback, but the Android TV Remote goes first (0.4 s on both TVs)."""
+    from datetime import datetime, timezone
+    sent = []
+    plex = "media_player.plex"
+
+    def set_plex(state):
+        hass.states.async_set(plex, state, {"media_position": 600, "media_duration": 3600,
+                                             "media_position_updated_at": datetime.now(timezone.utc).isoformat()})
+
+    async def remote(call):
+        sent.append(("remote", call.data["command"]))
+        if call.data["command"] == "MEDIA_PAUSE" and not hass.data.get("deaf"):
+            set_plex("paused")
+
+    async def adb(call):
+        sent.append(("adb", call.data["command"]))
+        set_plex("paused")
+    hass.services.async_register("remote", "send_command", remote)
+    hass.services.async_register("androidtv", "adb_command", adb)
+    for d, s_ in (("media_player", "media_pause"), ("pipup", "seek"), ("pipup", "send_key")):
+        hass.services.async_register(d, s_, lambda call, s_=s_: sent.append(("pipup", s_)))
+    mp, _rm = _remote_dev(hass)
+    _pip(hass, playing=True)
+    hass.states.async_set("media_player.adb", "idle")
+    tv = {"name": "LR", "pipup": "media_player.pip", "plex_client": plex, "adb": "media_player.adb", "remote": mp}
+    with patch("asyncio.sleep"):
+        set_plex("playing")
+        await play.control(hass, tv, "pause")
+        assert sent == [("remote", "MEDIA_PAUSE")], sent
+        set_plex("playing"); sent.clear()
+        await play.control(hass, tv, "skip", -10)
+        await play.control(hass, tv, "stop")
+        await play.control(hass, tv, "home")
+        assert sent == [("remote", ["MEDIA_REWIND"]), ("remote", "BACK"), ("remote", "HOME")], sent
+        set_plex("playing"); sent.clear(); hass.data["deaf"] = True
+        await play.control(hass, tv, "pause")
+    assert sent == [("remote", "MEDIA_PAUSE"), ("adb", "input keyevent KEYCODE_MEDIA_PAUSE")], "didn't take: ADB once"
+    assert not play.keys_first(hass, tv), "nothing about PiPup learned"
+
+
+async def test_play_with_offset_sets_the_progress_then_resumes(hass):
+    from custom_components.plex_center import services
+    got = []
+
+    class Item:
+        def updateProgress(self, ms, state):
+            got.append((ms, state))
+
+    class Server:
+        def fetchItem(self, key):
+            return Item()
+
+    class Conn:
+        async def async_call(self, user, fn):
+            return fn(Server())
+
+    class Entry:
+        class runtime_data:
+            conn = Conn()
+    item = {"key": "5"}
+    with patch("asyncio.sleep"):
+        await services._resume_at(hass, Entry, {"name": "LR"}, item, 300)
+    assert got == [(300000, "stopped")] and item["offset"] == 300

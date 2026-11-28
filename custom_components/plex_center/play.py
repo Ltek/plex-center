@@ -535,11 +535,13 @@ def describe_commands(hass: HomeAssistant, tv: dict[str, Any]) -> list[dict[str,
     via_pipup = (f"{fast} keys (learned: PiPup's don't take here)" if learned and keys else
                  f"PiPup; {fast} keys when PiPup can't see the playback" if keys else "PiPup")
     on_room = " (the room first)" if tv.get(TV_POWER) or tv.get(TV_STATUS) else ""
+    if rem:   # the Android TV Remote first
+        via_pipup = "Android TV Remote (ADB if it doesn't take)"
     auto = {
         "playpause": via_pipup if pip else "ADB" if route == "adb" else "Plex player" if route == "plex" else "—",
-        "stop": (via_pipup.replace("keys", "Back") if pip else "ADB Back" if route == "adb" else "Plex player" if route == "plex" else "—"),
-        "home": "PiPup (ADB if refused)" if pip else "ADB" if route == "adb" else "—",
-        "jump": (f"{fast} keys, 1–2 presses" if pip and (learned or keys) else "PiPup seek" if pip else "ADB keys" if route == "adb"
+        "stop": ("Android TV Remote Back" if rem else via_pipup.replace("keys", "Back") if pip else "ADB Back" if route == "adb" else "Plex player" if route == "plex" else "—"),
+        "home": "Android TV Remote" if rem else "PiPup (ADB if refused)" if pip else "ADB" if route == "adb" else "—",
+        "jump": (f"{fast} keys, 1–2 presses" if rem or pip and (learned or keys) else "PiPup seek" if pip else "ADB keys" if route == "adb"
                  else "Plex player" if route == "plex" else "—"),
         "seek": ("ADB: every press in one command" if adb and (learned or pip or route == "adb") else
                  "Android TV Remote presses" if rem else "PiPup seek" if pip else "Plex player" if route == "plex" else "—"),
@@ -861,6 +863,28 @@ async def control(hass: HomeAssistant, tv: dict[str, Any], action: str, value: f
             return
         _retrying(hass, tv, what, MOVE_S, f"pressed over ADB for the {missing:+.0f} s still missing")
         await _skip_keys(hass, tv, adb_key, missing, now)
+
+    # The Android TV Remote first (command-mapping reference): about 0.4 s and it took every press on both TVs.
+    # A play / pause it didn't show within 2 s goes again over ADB with the key for the state wanted.
+    rem0 = _remote_entity(hass, tv)
+    plays = any(v[0] in ("playing", "paused", "buffering") for v in before.values())
+    if rem0 and (action == "home" or (plays and action in ("play", "pause", "play_pause", "stop", "skip"))):
+        async def rkey(k: str) -> None:
+            await _svc(hass, "remote", "send_command", {"command": REMOTE_KEYS.get(k, k.upper())}, rem0)
+        if action in ("play", "pause", "play_pause"):
+            was = next((v[0] for v in before.values() if v[0] in ("playing", "paused")), None)
+            want = {"play": "playing", "pause": "paused"}.get(action) or {"playing": "paused", "paused": "playing"}.get(was)
+            k = "media_play" if want == "playing" else "media_pause" if want == "paused" else "media_play_pause"
+            await rkey(k)
+            if want and was != want and _adb_on(hass, tv) \
+                    and not await _responded(hass, tv, before, lambda b, n: _toggled(b, n, want)):
+                _retrying(hass, tv, action.replace("_", " "))
+                await adb_key(k)
+        elif action in ("stop", "home"):
+            await rkey("back" if action == "stop" else "home")   # the Plex app ignores Stop; Back leaves the player
+        else:
+            await _skip_keys(hass, tv, rkey, float(value or 0), position(hass, tv))
+        return
 
     if route == "plex":
         ent = tv[TV_PLEX]

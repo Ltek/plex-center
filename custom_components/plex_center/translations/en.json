@@ -170,6 +170,10 @@
         "start_room": {
           "name": "Turn the room on",
           "description": "Easy AV Control: turn the TV's room on first and play once it's on (default on)."
+        },
+        "offset": {
+          "name": "Start at",
+          "description": "Seconds in: sets the title's progress on the Plex server, then opens it with Resume (stops what's playing on the TV first)."
         }
       }
     },
