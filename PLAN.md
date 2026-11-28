@@ -134,6 +134,56 @@ Not planned: management of the library, Plex sign-in, notifications (automations
 5. [ ] **Collections and playlists** as tabs or chips.
 6. [ ] **Voice** (Assist custom sentences → `plex_center.play`).
 
+### Planned: backup and sharing (import / export) — 2026-11-28
+
+Main purpose: backup and recovery. Second: sharing a setup with other users. Additional Buttons already has its own
+Export / Import (.177); the format below grows from it.
+
+**What a file can hold (parts, each optional):**
+
+| Part | Lives in | Notes |
+|---|---|---|
+| Layout | card config: screens, Home sections, rows, styles, header / tab order | per screen type |
+| Controls | card config: controls layout, Showtime Remote (buttons, Additional Buttons per TV, holds) | per TV parts keyed by TV id |
+| Card settings | card config: look, accent, clock, holds, Demos picker, everything else | |
+| TV settings | integration (config entry options): TVs, players, command mappings, skip lengths, Easy AV / room hooks | via a new websocket `plex_center/backup` |
+| Demos | integration store: sequences settings, labels, clip order / skips | per TV |
+
+Never in a file: the Plex token, server URLs with tokens, passwords, learned data (keys-first, lag), logs.
+
+**Format:** one JSON file, `{type: "plex-center/backup", version: 1, card: <build>, created: <UTC>, mode: "backup" | "share", parts: {...}}`.
+Each part carries its own `version` so old files can be migrated with the card's `normalizeConfig` (and the
+integration's options migration) instead of being rejected.
+
+**Two modes:**
+- **Backup** (default): everything chosen, exactly, with entity ids and TV ids. Restores this house.
+- **Share:** leaves out what's personal: entity ids become placeholders (`light.*` with the friendly name as a hint),
+  TV ids become "TV 1", "TV 2" with their names, and room / AV entities are dropped. On import the user maps each
+  placeholder to an entity of theirs (a picker per item, pre-filled by name match) and each TV to one of theirs.
+
+**Where:** a "Backup and share" panel at the top of the editor: Export (pick parts and mode → Copy / Download) and
+Import (paste or open a file → preview → apply).
+
+**Import flow:**
+1. Read and check the file (type, version, sizes); unknown keys dropped, like `rmaClean`.
+2. Preview: per part, what changes (added / replaced / removed counts), and entities this Home Assistant doesn't have.
+3. Per part: Replace or Merge (Merge = lists appended, settings only where not set).
+4. Share files: the entity and TV mapping step.
+5. Apply: card parts through the editor (one config change, so the Dashboard editor's Cancel undoes it); integration
+   parts through the websocket, after a confirm, since they apply at once to every dashboard.
+6. Keep the previous card config and integration options in localStorage / the integration's store as "Undo the
+   last import" for 7 days.
+
+**Phases:**
+1. Card-only backup (layout, controls, settings): export / import, Replace only, with Undo.
+2. Integration parts (TV settings, Demos) through `plex_center/backup` (admin only), with a confirm.
+3. Share mode with the mapping step; Merge.
+4. Optional: a scheduled backup file from the integration (to `/config/plex_center/backups/`, last 10), for recovery
+   after a broken dashboard.
+
+**Open questions for the user:** keep integration parts in the same file or a separate one; whether Share files
+should include Demos labels; how many automatic backups to keep.
+
 ### Later
 - [ ] **Calendar** (upcoming movies and episodes, a day at a time), source: Prismarr. User's idea, 2026-11-14.
 - [ ] Optional Tautulli Active Streams rows (popular this week, recently watched by user), only if installed.

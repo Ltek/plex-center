@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.11.28.177
+
+- **Showtime Remote: Skip buttons "Both (10 s and 30 s)"** shows −30, −10, Play, +10 and +30; each skips its own amount.
+- **Icon picker:** an **Update** button uses what you typed (no Enter needed). Where Home Assistant's own icon picker is available (it's loaded with Home Assistant's card editors; the card loads one if needed), it appears in the popup to search every built-in icon.
+- **Additional Buttons:** **Duplicate** (a copy right after it, "(copy)" added to its name), **Export** (JSON to copy or download) and **Import** (paste or open a file; add to or replace this TV's buttons). Imports are checked: unknown fields dropped, entity ids and icons must look right, holds kept to 0–10 s; it says how many use a custom action so you can check them.
+
 ## v2026.11.28.176
 
 - **Showtime Remote: Additional Buttons.** Lighting and More buttons are now one section, "Additional Buttons (right column)", set for each TV. Each button has a name, an icon, a tap mode and its triggers:

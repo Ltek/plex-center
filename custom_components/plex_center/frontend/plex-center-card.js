@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.28.176
+// Version: v2026.11.28.177
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.28.176';
+const BUILD_NUMBER = 'v2026.11.28.177';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -602,7 +602,7 @@ const DEFAULTS = {
   watching_chevron_weight: '',
   np_auto_open: false,
   remote_hold_ms: 2000,     // Showtime Remote: how long a button is held (volume up / down never need it)
-  remote_skip: 10,          // its skip buttons, s
+  remote_skip: 10,          // its skip buttons, s (10 | 30 | 'both': −30 −10 ▶ +10 +30)
   remote_power: 'off',      // a System power button: off | top (next to the title) | bottom (the bottom row); holds as av_hold_ms / av_off_ms
   remote_demo_picker: 'dropdown',   // the Demos pane's collections: dropdown | chips
   remote_demo_builder: true,        // the Demos pane's Demo builder button (admins)
@@ -2343,6 +2343,7 @@ const CARD_CSS = `
 .plc-rm-bottom .wide { grid-column: span 1; }
 .plc-rm-center { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 18px; padding: 18px clamp(18px, 5%, 60px); border-radius: 20px; background: var(--rm-p); border: 1px solid var(--rm-line); min-height: 0; }
 .plc-rm-ctl { display: flex; align-items: center; justify-content: center; gap: clamp(24px, 8%, 110px); }
+.plc-rm-ctl.both { gap: clamp(12px, 4%, 64px); }
 .plc-rm-seek { display: flex; align-items: center; gap: 14px; font-size: var(--rm-sub, 15px); font-variant-numeric: tabular-nums; opacity: .9; }
 .plc-rm-track { position: relative; flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); cursor: pointer; touch-action: none; }
 .plc-rm-track::before { content: ''; position: absolute; inset: -14px 0; }   /* a bigger touch target */
@@ -5231,7 +5232,7 @@ Object.assign(PlexCenterCard.prototype, {
       if ((el = t('[data-rmlset]'))) { const [i, k] = el.dataset.rmlset.split('|'); this._rmLightSet(Number(i), k); return; }
       if ((el = t('[data-rmpower]'))) { this._rmPowerPress(); return; }
       if ((el = t('[data-rmavstart]'))) { this._rmPop = null; this._rmPaintPop(); this._avStart(el.dataset.rmavstart); this._toast('Starting…'); return; }
-      if ((el = t('[data-rm]'))) { this._rmPress(el.dataset.rm); return; }
+      if ((el = t('[data-rm]'))) { this._rmPress(el.dataset.rm, el.dataset.rmstep); return; }
       return;
     }
     if ((el = t('[data-avbtn]'))) { e.stopPropagation(); this._avPress(el); return; }
@@ -5469,6 +5470,10 @@ const EDITOR_CSS = `
 .plce-trig .n, .plce-trigrow .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plce-trig .id, .plce-trigrow .id { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plce-trig .plce-check { margin: 0; }
+.plce-io { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+.plce-io textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; padding: 8px; border-radius: 8px;
+  border: 1px solid var(--divider-color, #444); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); resize: vertical; }
+.plce-err { color: var(--error-color, #db4437); }
 .plce-trigadd { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .plce-trigadd input[type=search] { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color, #444); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font: inherit; }
 .plce-trigres { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
@@ -5658,6 +5663,9 @@ const EDITOR_CSS = `
         .pip-top { display: flex; gap: 6px; }
         .pip-q { flex: 1 1 auto; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color, #444); background: var(--secondary-background-color, #111);
           color: var(--primary-text-color); font: 12px ui-monospace, monospace; }
+.pip-go { flex: 0 0 auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--primary-color, #03a9f4); background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); font: inherit; font-weight: 600; cursor: pointer; }
+.pip-ha { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12px; color: var(--secondary-text-color); }
+.pip-ha ha-icon-picker { display: block; width: 100%; }
         .pip-clear { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--divider-color, #555); background: transparent; color: var(--primary-text-color); font: inherit; font-size: 12px; cursor: pointer; }
         .pip-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 8px; max-height: 180px; overflow-y: auto; }
         .pip-i { aspect-ratio: 1; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--primary-text-color); cursor: pointer; display: flex; align-items: center; justify-content: center; }
@@ -6684,14 +6692,26 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-trigadd"><input type="search" data-rmaq="${i}" value="${esc(this._rmaQ?.[i] || '')}" placeholder="Search scripts, automations, scenes, lights, switches">
           <div class="plce-chiprow">${RM_TRIG_FILTERS.map(([d, n]) => `<button class="plce-pick${f.includes(d) ? ' on' : ''}" data-rmaf="${i}|${d}"><ha-icon icon="${RM_DOM_ICON[d]}"></ha-icon>${n}</button>`).join('')}</div>
           <div class="plce-trigres" data-rmares="${i}">${this._rmaResults(i)}</div></div>
-        <div class="plce-chips">${i ? `<button class="plce-chip" data-rmamove="${i}|-1"><ha-icon icon="mdi:arrow-up"></ha-icon>Move up</button>` : ''}
-          ${i < arr.length - 1 ? `<button class="plce-chip" data-rmamove="${i}|1"><ha-icon icon="mdi:arrow-down"></ha-icon>Move down</button>` : ''}
+        <div class="plce-chips">${i ? `<button class="plce-pick" data-rmamove="${i}|-1"><ha-icon icon="mdi:arrow-up"></ha-icon>Move up</button>` : ''}
+          ${i < arr.length - 1 ? `<button class="plce-pick" data-rmamove="${i}|1"><ha-icon icon="mdi:arrow-down"></ha-icon>Move down</button>` : ''}
+          <button class="plce-pick" data-rmadup="${i}"><ha-icon icon="mdi:content-copy"></ha-icon>Duplicate</button>
           <button class="plce-chip reset" data-rmadel="${i}"><ha-icon icon="mdi:delete-outline"></ha-icon>Remove</button></div>`);
     }).join('');
     const ed = this._rmEd(), legacy = !Array.isArray(ed.remote_addl) && arr.length;
     return `<p class="plce-hint">Buttons in the remote's right column. Each one toggles lights and switches, runs scripts, scenes and automations, or opens a popup with both.</p>
       ${legacy ? '<p class="plce-hint">Made from this TV\'s old Lighting and More buttons. Your config changes only when you edit them here.</p>' : ''}
-      ${rows}<div class="plce-chips"><button class="plce-pick add" data-rmaadd><ha-icon icon="mdi:plus"></ha-icon>Add a button</button></div>`;
+      ${rows}<div class="plce-chips"><button class="plce-pick add" data-rmaadd><ha-icon icon="mdi:plus"></ha-icon>Add a button</button>
+        <button class="plce-pick${this._rmaIO === 'export' ? ' on' : ''}" data-rmaio="export"><ha-icon icon="mdi:export"></ha-icon>Export</button>
+        <button class="plce-pick${this._rmaIO === 'import' ? ' on' : ''}" data-rmaio="import"><ha-icon icon="mdi:import"></ha-icon>Import</button></div>
+      ${this._rmaIO === 'export' ? `<div class="plce-io"><p class="plce-hint">These ${arr.length} button${arr.length === 1 ? '' : 's'}, to keep as a backup or to import on another TV or dashboard.</p>
+        <textarea readonly rows="8" data-rmaexptxt>${esc(JSON.stringify({ type: 'plex-center/additional-buttons', version: 1, card: BUILD_NUMBER, buttons: arr }, null, 2))}</textarea>
+        <div class="plce-chips"><button class="plce-pick" data-rmacopy><ha-icon icon="mdi:content-copy"></ha-icon>Copy</button><button class="plce-pick" data-rmadl><ha-icon icon="mdi:download"></ha-icon>Download</button></div></div>` : ''}
+      ${this._rmaIO === 'import' ? `<div class="plce-io"><p class="plce-hint">Paste an export, or open a downloaded file. Entities this Home Assistant doesn't have are marked "not found".</p>
+        <textarea rows="8" data-rmaimptxt placeholder='{"type": "plex-center/additional-buttons", ...}'>${esc(this._rmaImpTxt || '')}</textarea>
+        <input type="file" accept=".json,application/json,text/plain" data-rmafile>
+        ${this._rmaImpMsg ? `<p class="plce-hint ${this._rmaImpMsg.bad ? 'plce-err' : ''}">${esc(this._rmaImpMsg.text)}</p>` : ''}
+        <div class="plce-chips"><button class="plce-pick" data-rmaimpgo="add"><ha-icon icon="mdi:playlist-plus"></ha-icon>Add to these buttons</button>
+          <button class="plce-chip reset" data-rmaimpgo="replace"><ha-icon icon="mdi:swap-horizontal"></ha-icon>Replace these buttons</button></div></div>` : ''}`;
   }
   /** Showtime Remote: a full-screen remote for a dark room (opening, buttons, lighting, screen, look, sleep timer). */
   _remoteBody() {
@@ -6725,7 +6745,7 @@ class PlexCenterCardEditor extends HTMLElement {
       ${this._rmTvPicker(tvs)}
       ${this._sub('rm-btns', 'Buttons', `${this._slider('remote_hold_ms', 'Hold every button for', 0, 5000, ' ms')}
         <p class="plce-hint">Guards against a touch in the dark: a button acts only after this long (a ring fills while you hold). Volume up / down are a tap. Each button can have its own time.</p>
-        ${this._chips('remote_skip', 'Skip buttons', [[10, '10 s'], [30, '30 s']])}
+        ${this._chips('remote_skip', 'Skip buttons', [[10, '10 s'], [30, '30 s'], ['both', 'Both (10 s and 30 s)']])}
         ${this._chips('remote_power', 'System power', [['off', 'Off'], ['top', 'At the top'], ['bottom', 'Bottom row']])}
         <p class="plce-hint">Powers the TV's room on and off: its Easy AV Control room, or its own Room power entity (TV settings). Hold ${Math.round(Number(this._c('av_hold_ms')) / 100) / 10} s to turn it on and ${Math.round(Number(this._c('av_off_ms')) / 100) / 10} s to turn it off (the Activity button's times, in Controls layout). With several activities, it asks which. TVs with no room don't show it.</p>
         ${RM_SLOTS.map(slot).join('')}`)}
@@ -7446,6 +7466,39 @@ class PlexCenterCardEditor extends HTMLElement {
       this._open.delete(`rma:${i}`); this._open.add(`rma:${i + d}`);
     }));
     all('[data-rmadel]', (b) => b.addEventListener('click', () => { const i = Number(b.dataset.rmadel); setAddl((arr) => { arr.splice(i, 1); }); }));
+    all('[data-rmadup]', (b) => b.addEventListener('click', () => {
+      const i = Number(b.dataset.rmadup);
+      this._open.add(`rma:${i + 1}`);
+      setAddl((arr) => { const c = JSON.parse(JSON.stringify(arr[i])); c.name = `${c.name || `Button ${i + 1}`} (copy)`; arr.splice(i + 1, 0, c); });
+    }));
+    all('[data-rmaio]', (b) => b.addEventListener('click', () => { const v = b.dataset.rmaio; this._rmaIO = this._rmaIO === v ? null : v; this._rmaImpMsg = null; this._render(); }));
+    all('[data-rmacopy]', (b) => b.addEventListener('click', async () => {
+      const ta = this.querySelector('[data-rmaexptxt]');
+      try { await navigator.clipboard.writeText(ta.value); b.lastChild.textContent = 'Copied'; }
+      catch { ta.select(); try { document.execCommand('copy'); b.lastChild.textContent = 'Copied'; } catch { b.lastChild.textContent = 'Select and copy it'; } }
+    }));
+    all('[data-rmadl]', (b) => b.addEventListener('click', () => {
+      const ta = this.querySelector('[data-rmaexptxt]'), tv = (this._conf?.tvs || []).find((x) => x.id === this._rmEdId());
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([ta.value], { type: 'application/json' }));
+      a.download = `plex-center-buttons-${(tv?.name || 'shared').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }));
+    all('[data-rmaimptxt]', (el) => el.addEventListener('input', () => { this._rmaImpTxt = el.value; }));
+    all('[data-rmafile]', (el) => el.addEventListener('change', async () => {
+      const f = el.files?.[0]; if (!f) return;
+      this._rmaImpTxt = await f.text(); this._rmaImpMsg = null; this._render();
+    }));
+    all('[data-rmaimpgo]', (b) => b.addEventListener('click', () => {
+      let got;
+      try { got = rmaClean(JSON.parse(this._rmaImpTxt || '')); } catch (e) { this._rmaImpMsg = { bad: true, text: `Can't import: ${e?.message || e}` }; this._render(); return; }
+      if (!got.buttons.length) { this._rmaImpMsg = { bad: true, text: 'Nothing to import: no buttons in it.' }; this._render(); return; }
+      const replace = b.dataset.rmaimpgo === 'replace';
+      if (replace && this._rmaList().length && !window.confirm(`Replace this TV's ${this._rmaList().length} Additional Buttons with the ${got.buttons.length} imported?`)) return;
+      this._rmaImpTxt = '';
+      this._rmaImpMsg = { text: `${replace ? 'Replaced with' : 'Added'} ${got.buttons.length} button${got.buttons.length === 1 ? '' : 's'}.${got.actions ? ` ${got.actions} use a custom action: check them before using the remote.` : ''}` };
+      setAddl((arr) => { if (replace) arr.length = 0; arr.push(...got.buttons); });
+    }));
     all('[data-rmaadd]', (b) => b.addEventListener('click', () => {
       const n = this._rmaList().length;
       this._open.add(`rma:${n}`); this._open.add('rm-addl');
@@ -7631,6 +7684,33 @@ function rmAddlOf(get) {
   } else if (!lb.hidden) out.push(...lights.map((x) => one(x, 'mdi:lightbulb-outline')));
   out.push(...extra.map((x) => one(x, 'mdi:gesture-tap-button')));
   return out;
+}
+/** Imported Additional Buttons, checked: known fields only, entity ids that look like entity ids, holds in range.
+ *  Accepts an export ({type, buttons}) or a bare list. Returns { buttons, actions: how many use a custom action }. */
+function rmaClean(raw) {
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.buttons) ? raw.buttons : null;
+  if (!list) throw new Error("that isn't an export of Additional Buttons");
+  const ENT = /^[a-z_]+\.[a-z0-9_]+$/;
+  let actions = 0;
+  const buttons = list.filter((o) => o && typeof o === 'object' && !Array.isArray(o)).slice(0, 40).map((o) => {
+    const b = { name: String(o.name ?? '').slice(0, 60) };
+    if (typeof o.icon === 'string' && /^[a-z0-9-]+:[a-z0-9-]+$/.test(o.icon)) b.icon = o.icon;
+    b.mode = RM_MODES.some(([m]) => m === o.mode) ? o.mode : 'toggle';
+    for (const k of ['hold_ms', 'run_hold_ms']) if (o[k] !== undefined && o[k] !== '' && Number.isFinite(Number(o[k]))) b[k] = Math.max(0, Math.min(10000, Number(o[k])));
+    if (typeof o.lit === 'string' && ENT.test(o.lit)) b.lit = o.lit;
+    b.triggers = (Array.isArray(o.triggers) ? o.triggers : []).filter((t) => t && typeof t === 'object').slice(0, 50).map((t) => {
+      const r = {};
+      if (typeof t.entity === 'string' && ENT.test(t.entity)) r.entity = t.entity;
+      if (typeof t.action === 'string' && ENT.test(t.action)) {
+        r.action = t.action; actions += 1;
+        if (typeof t.data === 'string' || (t.data && typeof t.data === 'object' && !Array.isArray(t.data))) r.data = t.data;
+      }
+      if (t.off) r.off = true;
+      return r;
+    }).filter((r) => r.entity || r.action);
+    return b;
+  });
+  return { buttons, actions };
 }
 /** What a light supports: brightness, color temperature (its kelvin range), color. */
 function rmLightCaps(st) {
@@ -7972,13 +8052,14 @@ Object.assign(PlexCenterCard.prototype, {
     const sig = JSON.stringify([pw && pwPos, pw?.label, pw?.sub, demosOn, demosOn && this._v.rmDemos, live, playing, np?.title, np?.sub, litSig, popSig, this._rmPop, this._sleep?.[tv?.id], cfg(this._c, 'remote_font'), JSON.stringify(this._c.remote_buttons || {}), addl.length, tv?.id]);
     if (!force && sig === this._rmSig) return;
     this._rmSig = sig;
-    const b = (id) => this._rmBtn(id), step = Number(cfg(this._c, 'remote_skip')) || 10;
+    const both = String(cfg(this._c, 'remote_skip')) === 'both';
+    const b = (id) => this._rmBtn(id), step = both ? 10 : Number(cfg(this._c, 'remote_skip')) || 10;
     const state = live ? (playing ? 'Now playing' : 'Paused') : 'Standing by';
     const title = live ? np.title : (cfg(this._c, 'remote_idle_title') || 'Now showing');
     const sl = this._sleep?.[tv?.id];
     const sleepSub = !sl ? 'Off' : sl.mode === 'after' ? 'After this' : `${Math.max(1, Math.round((sl.at * 1000 - Date.now()) / 60000))} min`;
     const play = b('play'), playBtn = `<button class="plc-rm-play" data-rm="play" data-rmhold="${play.hold}" data-rmlabel="${playing ? 'Pause' : 'Play'}"><ha-icon icon="mdi:${playing ? 'pause' : 'play'}"></ha-icon></button>`;
-    const skip = (id, dir) => { const s = b(id); return `<button class="plc-rm-skip" data-rm="${id}" data-rmhold="${s.hold}" data-rmlabel="${dir}${step} s"><ha-icon icon="${esc(s.icon)}"></ha-icon><span>${step}s</span></button>`; };
+    const skip = (id, dir, st = step) => { const s = b(id); return `<button class="plc-rm-skip${st === 30 && both ? ' big' : ''}" data-rm="${id}" data-rmstep="${st}" data-rmhold="${s.hold}" data-rmlabel="${dir}${st} s"><ha-icon icon="${esc(s.icon)}"></ha-icon><span>${st}s</span></button>`; };
     const rightHtml = addl.map((x) => this._rmAddlHtml(x)).join('');
     const px = (k) => Math.max(6, Number(cfg(this._c, k)) || DEFAULTS[k]);
     const sizes = `--rm-lbl:${px('remote_label_px')}px;--rm-sub:${px('remote_sub_px')}px;--rm-ic:${px('remote_icon_px')}px;--rm-ttl:${px('remote_title_px')}px`;
@@ -7992,7 +8073,7 @@ Object.assign(PlexCenterCard.prototype, {
       <div class="plc-rm-bar"><i data-rmbar></i></div>
       <div class="plc-rm-grid">
         <div class="plc-rm-left">${this._rmBtnHtml(b('vol_up'), 'vol')}${this._rmBtnHtml(b('mute'), 'mute')}${this._rmBtnHtml(b('vol_down'), 'vol')}</div>
-        <div class="plc-rm-center"><div class="plc-rm-ctl">${skip('back', '−')}${playBtn}${skip('fwd', '+')}</div>
+        <div class="plc-rm-center"><div class="plc-rm-ctl${both ? ' both' : ''}">${both ? `${skip('back', '−', 30)}${skip('back', '−', 10)}${playBtn}${skip('fwd', '+', 10)}${skip('fwd', '+', 30)}` : `${skip('back', '−')}${playBtn}${skip('fwd', '+')}`}</div>
           ${live ? `<div class="plc-rm-seek"><span data-rmpos>0:00</span><div class="plc-rm-track" data-rmseek><i data-rmfill></i><b data-rmknob></b></div><span data-rmdur>${esc(fmtTime(Number(np.st.attributes.media_duration) || 0))}</span></div>` : ''}</div>
         <div class="plc-rm-right lights${addl.length > 5 ? ' two' : ''}">${rightHtml}</div>
         <div class="plc-rm-bottom">${this._rmBtnHtml(b('intermission'), 'wide')}${this._rmBtnHtml(b('endshow'), 'wide')}
@@ -8090,10 +8171,10 @@ Object.assign(PlexCenterCard.prototype, {
     if (!call) { this._toast(`${item.name || 'This button'} has nothing to run yet (card editor → Showtime Remote)`); return; }
     await this._rmCall(call.domain, call.service, call.data);
   },
-  async _rmPress(id) {
+  async _rmPress(id, stepAt) {
     const tv = this._rmTv();
     if (!tv) return;
-    const b = this._rmBtn(id), step = Number(cfg(this._c, 'remote_skip')) || 10;
+    const b = this._rmBtn(id), step = Number(stepAt) || Number(cfg(this._c, 'remote_skip')) || 10;
     const ctl = (action, value) => this._hass.callService('plex_center', 'control', { tv: tv.id, action, ...(value != null ? { value } : {}) })
       .catch((err) => this._toast(`${action}: ${err?.message || err}`));
     const playing = nowPlaying(this._hass, tv, this._c)?.st?.state === 'playing';
@@ -8770,19 +8851,44 @@ class PlexIconPick extends HTMLElement {
     this.innerHTML = `<button type="button" class="pip-chip${v ? '' : ' empty'}"><ha-icon icon="${esc(v || ph)}"></ha-icon><span>${esc(v || `Default (${ph})`)}</span>
         <ha-icon class="pip-chev" icon="mdi:chevron-${open ? 'up' : 'down'}"></ha-icon></button>
       ${open ? `<div class="pip-pop"><div class="pip-top"><input class="pip-q" type="text" spellcheck="false" placeholder="Search or type mdi:name" value="${esc(this._q ?? v)}">
-          <button type="button" class="pip-clear" title="Back to the default">Default</button></div>
+          <button type="button" class="pip-go" title="Use what's typed">Update</button><button type="button" class="pip-clear" title="Back to the default">Default</button></div>
+        ${customElements.get('ha-icon-picker') ? '<div class="pip-ha"><span>Every Home Assistant icon</span><ha-icon-picker></ha-icon-picker></div>' : ''}
         <div class="pip-grid">${list.map((x) => `<button type="button" class="pip-i${x === v ? ' on' : ''}" data-pi="${esc(x)}" title="${esc(x)}"><ha-icon icon="${esc(x)}"></ha-icon></button>`).join('')}</div>
-        <div class="pip-hint">Any Material Design icon works: type its name, e.g. <code>mdi:popcorn</code>, and press Enter.</div></div>` : ''}`;
-    this.querySelector('.pip-chip').onclick = () => { this._open = !this._open; this._q = undefined; this._draw(); if (this._open) this.querySelector('.pip-q')?.focus(); };
+        <div class="pip-hint">Any Material Design icon works: type its name, e.g. <code>mdi:popcorn</code>, then Update (or Enter).</div></div>` : ''}`;
+    this.querySelector('.pip-chip').onclick = () => {
+      this._open = !this._open; this._q = undefined; this._draw(); if (this._open) this.querySelector('.pip-q')?.focus();
+      if (this._open && !customElements.get('ha-icon-picker')) PlexIconPick.loadHa().then((ok) => { if (ok && this._open) this._draw(); });
+    };
     if (!open) return;
     const input = this.querySelector('.pip-q');
+    const typed = () => { const t = input.value.trim(); return t ? (t.includes(':') ? t : `mdi:${t}`) : ''; };
+    this.querySelector('.pip-go').onclick = () => this._pick(typed());
+    const ha = this.querySelector('ha-icon-picker');
+    if (ha) {
+      ha.hass = document.querySelector('home-assistant')?.hass; ha.value = v; ha.label = 'Search every icon';
+      ha.addEventListener('value-changed', (e) => { e.stopPropagation(); const nv = e.detail?.value || ''; if (nv && nv !== v) this._pick(nv); });
+    }
     input.oninput = () => { this._q = input.value; const pos = input.selectionStart; this._draw(); const ni = this.querySelector('.pip-q'); ni.focus(); ni.setSelectionRange(pos, pos); };
     input.onkeydown = (e) => {
-      if (e.key === 'Enter') { const t = input.value.trim(); this._pick(t ? (t.includes(':') ? t : `mdi:${t}`) : ''); }
+      if (e.key === 'Enter') this._pick(typed());
       if (e.key === 'Escape') { this._open = false; this._draw(); }
     };
     this.querySelector('.pip-clear').onclick = () => this._pick('');
     this.querySelectorAll('[data-pi]').forEach((b) => { b.onclick = () => this._pick(b.dataset.pi); });
+  }
+  /** Home Assistant's own icon picker (every icon, with search) is loaded with its card editors: load one once. */
+  static loadHa() {
+    if (customElements.get('ha-icon-picker')) return Promise.resolve(true);
+    PlexIconPick._ha ||= (async () => {
+      try {
+        const helpers = await window.loadCardHelpers?.();
+        const c = helpers && await helpers.createCardElement({ type: 'button', entity: 'sun.sun' });
+        await c?.constructor?.getConfigElement?.();
+        await Promise.race([customElements.whenDefined('ha-icon-picker'), new Promise((r) => setTimeout(r, 3000))]);
+      } catch { /* not in Home Assistant */ }
+      return !!customElements.get('ha-icon-picker');
+    })();
+    return PlexIconPick._ha;
   }
   _pick(v) {
     this._open = false; this._q = undefined; this.value = v;
