@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.29.181
+// Version: v2026.11.29.182
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.29.181';
+const BUILD_NUMBER = 'v2026.11.29.182';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2011,6 +2011,8 @@ const CARD_CSS = `
   max-height: calc(var(--plc-show, 5) * (var(--plc-li-h, 150px) + 16px) - 12px); }
 .plc-sec-body.limit .plc-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--plc-li-w, 340px)), 1fr)); }
 .plc-sec-body.auto .plc-row, .plc-sec-body.auto .plc-list { scrollbar-width: none; }
+.plc-sec-body.fitall .plc-row, .plc-sec-body.fitall .plc-list { overflow: hidden; }
+.plc-sec-body.fitall .plc-row > .plc-tile { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; }
 /* auto-scroll moves a pixel or two at a time: snapping would pull it straight back */
 .plc-sec-body.auto .plc-row, .plc-sec-body.auto .plc-list { scroll-snap-type: none; scroll-behavior: auto; }
 .plc-sec-body.auto .plc-row::-webkit-scrollbar, .plc-sec-body.auto .plc-list::-webkit-scrollbar { display: none; }
@@ -4163,10 +4165,25 @@ class PlexCenterCard extends HTMLElement {
       // Left / Up: the items move left / up (forward); Right / Down: they move right / down (from the end back)
       const back = st.scroll_dir === 'right' || st.scroll_dir === 'down';
       let posf = null, started = false, lastJump = 0, waitUntil = Date.now() + stg * 4000;
+      // Almost all of it fits (less than half an item hidden: two items and a sliver): scrolling would only bounce over
+      // the sliver, so the items share the space exactly instead, and nothing moves.
+      const fitsAlmost = () => {
+        const box = body.querySelector('.plc-row, .plc-list');
+        if (!box?.isConnected || body.classList.contains('fitall')) return body.classList.contains('fitall');
+        const horiz = box.classList.contains('plc-row'), t = box.firstElementChild?.getBoundingClientRect();
+        const end = horiz ? box.scrollWidth - box.clientWidth : box.scrollHeight - box.clientHeight;
+        const sz = t ? (horiz ? t.width : t.height) : 0;
+        if (!sz || end > sz / 2) return false;
+        body.classList.add('fitall'); if (horiz) box.scrollLeft = 0; else box.scrollTop = 0;
+        clearInterval(this._anim[id]); delete this._anim[id];
+        return true;
+      };
+      nextFrame(fitsAlmost);
       this._anim[id] = setInterval(() => {
         if (Date.now() < waitUntil) return;
         const box = body.querySelector('.plc-row, .plc-list');
         if (!box || paused || !box.isConnected) return;
+        if (fitsAlmost()) return;
         const horiz = box.classList.contains('plc-row');
         const end = horiz ? box.scrollWidth - box.clientWidth : box.scrollHeight - box.clientHeight;
         const set = (v) => { if (horiz) box.scrollLeft = v; else box.scrollTop = v; };

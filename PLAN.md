@@ -124,7 +124,30 @@ Not planned: management of the library, Plex sign-in, notifications (automations
 - [x] **Play when ready** (Easy AV Control; v2026.11.27.155): Play on a title while the TV's room is off starts the room's activity, waits
   until it's on, then plays.
 
+### Roadmap from 2026-11-29 (TV tests and the Showtime Remote)
+
+Next build:
+- **Audio track** key on the Showtime Remote (`MEDIA_AUDIO_TRACK`): tools row and the Navigate pad.
+- **Auto wake / sleep through the Android TV Remote first** (`media_player.turn_on` / `turn_off`): fastest both ways
+  on the SHIELD (by the first check, ~2.4 s); then PiPup's sleep key (3.0 s) / ADB (calls 3.9–5.8 s). PiPup's wakeup is
+  slow (7.7 s). Never PiPup's `turn_off`.
+- **Screensaver off: the Android TV Remote's BACK or HOME** (0.4 s); its OK doesn't end it.
+- **Failed actions in Plex Center's log, all of them:** the card writes a failure Home Assistant rejected before Plex
+  Center saw it (the Subtitles error after an update without a restart) into Plex Center's log.
+- **Restart warning:** the card says "Restart Home Assistant" when the integration's version is older than the card's.
+
+To decide / check with the user:
+- `start_room: false` could also skip a TV's own Room power / Room status entity (today it only skips Easy AV Control).
+- Resume at 5:00 went back to the menu and stopped: needs Plex Center's log from that run (11-28 18:09–18:11).
+- No exact seek found: key seeks land 20–175 s off, the Plex player's seek does nothing, D-pad hold is coarse
+  (2 s = −175 s). Waiting on the D-pad single-tap result, then Resume at.
+- Not yet tried on the TVs: the Subtitles and Info keys in the Plex app; Sleep's triggers when a real timer ends;
+  the Living Room (TCL) wake / sleep / screensaver tests; the remaining Not tested cells in the PiPup summary.
+- Send `test-tv/reference/pipup-author-summary.md` to the PiPup author (seek and playback state without a media
+  session, faster keys, an error when a command does nothing).
+
 ### Next (recommended, in order)
+
 1. [ ] **Entity per TV** `media_player.<tv>_plex_center` (now playing with poster / show / episode; controls routed) and
    **`sensor.plex_center_watching`**. Lets the Theater Movie Lighting automation use one entity per room.
 2. [ ] **"New title added" event** (`plex_center_new_title`) for notifications; replaces the Plex Recently Added sensor
