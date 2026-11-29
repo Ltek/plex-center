@@ -256,6 +256,10 @@
         "after": {
           "name": "After this",
           "description": "Turn off when what's playing ends."
+        },
+        "run": {
+          "name": "Then run",
+          "description": "Calls made when the timer ends, before the room turns off (the Showtime Remote's Sleep triggers): a list of {domain, service, data}."
         }
       }
     },

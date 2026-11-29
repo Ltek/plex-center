@@ -1,5 +1,21 @@
 # Changelog
 
+## v2026.11.29.181
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Intermission, End show and Sleep use triggers** (the same list as Additional Buttons: search with type chips, Use, roles, dropdown options). Their old "Also run" entity becomes an On trigger.
+  - **Intermission is a toggle:** playing → pause and its On triggers (lights up); paused → resume and its Off triggers (lights down). Lit while paused; its second line says Resume.
+  - **End show:** stop and its On triggers.
+  - **Sleep:** its On triggers run when the timer ends, just before the room turns off (a goodnight scene); its Off triggers when you cancel the timer. `plex_center.sleep_timer` takes `run` (only the services Additional Buttons use).
+- **New on the remote, under the seek bar:**
+  - **Skip intro / Skip credits** appears by itself while one plays (Plex's markers).
+  - **Next episode** (episodes only): a popup with the next episode's picture, title and summary, the rest of the season to pick from, and Play (held like the other buttons).
+  - **Navigate:** a pad with arrows, OK, Back, Home, Info and Subtitles, for Plex's own prompts.
+  - **Subtitles** and **Info** keys. `plex_center.control` takes `up`, `down`, `left`, `right`, `select`, `back`, `info`, `captions` (the Android TV Remote, else ADB).
+  - Each can be hidden (Showtime Remote → Buttons).
+- **Phones:** portrait no longer runs off the right edge (one column that fits; Additional Buttons in two columns; smaller skips and Play); on a phone on its side the remote is compact (smaller title, rows that fit, the bottom buttons in one line). The Pause / Play symbol is sized by its circle, so it's never cut off.
+
 ## v2026.11.29.180
 
 - **Additional Buttons: on / off is part of the triggers.** The separate on / off state from .179 is gone; each trigger now says what it does:

@@ -796,8 +796,29 @@ def _fresh(before: dict, now: dict) -> tuple[str, float, float] | None:
     return None
 
 
+# Keys for the Showtime Remote's navigation pad, Info and Subtitles: the Android TV Remote's names (ADB: KEYCODE_ + it)
+KEY_ACTIONS = {"up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT", "select": "DPAD_CENTER",
+               "back": "BACK", "info": "INFO", "captions": "CAPTIONS"}
+
+
+async def send_key(hass: HomeAssistant, tv: dict[str, Any], action: str) -> None:
+    """One key: the Android TV Remote (about 0.4 s), else ADB."""
+    key = KEY_ACTIONS[action]
+    rem = _remote_entity(hass, tv)
+    if rem:
+        await _svc(hass, "remote", "send_command", {"command": key}, rem)
+    elif _adb_on(hass, tv):
+        await _svc(hass, "androidtv", "adb_command", {"command": f"input keyevent KEYCODE_{key}"}, tv[TV_ADB])
+    else:
+        raise HomeAssistantError(f"{_name(tv)}: sending keys needs the Android TV Remote or ADB")
+
+
 async def control(hass: HomeAssistant, tv: dict[str, Any], action: str, value: float | None = None) -> None:
-    """play | pause | play_pause | stop (= Back) | home | seek (seconds) | skip (± seconds) | volume_up | volume_down | mute | power_on | power_off."""
+    """play | pause | play_pause | stop (= Back) | home | seek (seconds) | skip (± seconds) | volume_up | volume_down | mute | power_on | power_off
+    | up | down | left | right | select | back | info | captions (single keys)."""
+    if action in KEY_ACTIONS:
+        await send_key(hass, tv, action)
+        return
     via = mapped(tv, ACTION_GROUP.get(action, ""))
     if via != "auto" and action not in ("power_on", "power_off"):   # the TV's command mapping names the integration
         await _forced(hass, tv, via, action, value)

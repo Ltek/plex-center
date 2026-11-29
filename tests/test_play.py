@@ -719,3 +719,38 @@ async def test_play_with_offset_sets_the_progress_then_resumes(hass):
     with patch("asyncio.sleep"):
         await services._resume_at(hass, Entry, {"name": "LR"}, item, 300)
     assert got == [(300000, "stopped")] and item["offset"] == 300
+
+
+async def test_keys_go_by_the_android_tv_remote_else_adb(hass):
+    sent = []
+    hass.services.async_register("remote", "send_command", lambda call: sent.append(("remote", call.data["command"])))
+    hass.services.async_register("androidtv", "adb_command", lambda call: sent.append(("adb", call.data["command"])))
+    mp, _rm = _remote_dev(hass)
+    hass.states.async_set("media_player.adb", "idle")
+    with patch("asyncio.sleep"):
+        await play.control(hass, {"name": "LR", "adb": "media_player.adb", "remote": mp}, "up")
+        await play.control(hass, {"name": "LR", "adb": "media_player.adb", "remote": mp}, "captions")
+        await play.control(hass, {"name": "T", "adb": "media_player.adb"}, "select")
+    await hass.async_block_till_done()
+    assert sent == [("remote", "DPAD_UP"), ("remote", "CAPTIONS"), ("adb", "input keyevent KEYCODE_DPAD_CENTER")], sent
+
+
+async def test_sleep_timer_runs_its_calls_then_turns_off(hass):
+    from custom_components.plex_center import sleep
+    order = []
+    hass.services.async_register("scene", "turn_on", lambda call: order.append(("scene", call.data["entity_id"])))
+    hass.services.async_register("input_select", "select_option", lambda call: order.append(("select", call.data["option"])))
+    with patch("custom_components.plex_center.play.power_off", AsyncMock(side_effect=lambda *a, **k: order.append("off"))):
+        sleep.start(hass, {"id": "t", "name": "T"}, minutes=1, run=[{"domain": "scene", "service": "turn_on", "data": {"entity_id": "scene.goodnight"}},
+                                                                {"domain": "input_select", "service": "select_option", "data": {"entity_id": "input_select.s", "option": "Off"}}])
+        await sleep._fire(hass, {"id": "t", "name": "T"})
+    assert order == [("scene", "scene.goodnight"), ("select", "Off"), "off"], order
+
+
+def test_sleep_timer_run_only_takes_button_services():
+    import voluptuous as vol
+    from custom_components.plex_center.services import SLEEP_SCHEMA
+    ok = SLEEP_SCHEMA({"tv": "T", "minutes": 30, "run": [{"domain": "scene", "service": "turn_on", "data": {"entity_id": "scene.x"}}]})
+    assert ok["run"][0]["domain"] == "scene"
+    with pytest.raises(vol.Invalid):
+        SLEEP_SCHEMA({"tv": "T", "run": [{"domain": "homeassistant", "service": "stop"}]})

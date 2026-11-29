@@ -36,11 +36,30 @@ DEMO_CONTROL_SCHEMA = vol.Schema({vol.Required("tv"): cv.string,
 SEARCH_SCHEMA = vol.Schema({vol.Required("query"): vol.All(cv.string, vol.Length(min=1, max=100)), vol.Optional("tv"): cv.string,
                             vol.Optional("type", default="any"): vol.In(["any", "movie", "show", "episode"]),
                             vol.Optional("limit", default=10): vol.All(vol.Coerce(int), vol.Range(min=1, max=50))})
+# What the Sleep button's triggers do when the timer ends: only the services Additional Buttons use
+SLEEP_RUN_SERVICES = {"homeassistant": ("turn_on", "turn_off"), "light": ("turn_on", "turn_off"), "switch": ("turn_on", "turn_off"),
+                      "input_boolean": ("turn_on", "turn_off"), "fan": ("turn_on", "turn_off"), "cover": ("open_cover", "close_cover"),
+                      "input_select": ("select_option",), "select": ("select_option",), "script": ("turn_on",), "scene": ("turn_on",),
+                      "automation": ("trigger",), "button": ("press",), "input_button": ("press",), "input_number": ("set_value",),
+                      "number": ("set_value",), "input_text": ("set_value",), "text": ("set_value",)}
+
+
+def _sleep_call(v):
+    if not isinstance(v, dict) or v.get("service") not in SLEEP_RUN_SERVICES.get(v.get("domain"), ()):
+        raise vol.Invalid("a sleep-timer call must be one of the services Additional Buttons use")
+    data = v.get("data") or {}
+    if not isinstance(data, dict) or len(str(data)) > 2000:
+        raise vol.Invalid("its data must be a short mapping")
+    return {"domain": v["domain"], "service": v["service"], "data": data}
+
+
 SLEEP_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Optional("minutes", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=600)),
+                           vol.Optional("run", default=list): vol.All(cv.ensure_list, vol.Length(max=20), [_sleep_call]),
                            vol.Optional("after", default=False): cv.boolean})
 CONTROL_SCHEMA = vol.Schema({vol.Required("tv"): cv.string,
                              vol.Required("action"): vol.In(["play", "pause", "play_pause", "stop", "home", "seek", "skip",
-                                                             "volume_up", "volume_down", "volume_set", "mute", "power_on", "power_off"]),
+                                                             "volume_up", "volume_down", "volume_set", "mute", "power_on", "power_off",
+                                                             "up", "down", "left", "right", "select", "back", "info", "captions"]),
                              vol.Optional("value"): vol.Coerce(float)})
 
 
@@ -254,5 +273,5 @@ def async_register(hass: HomeAssistant) -> None:
         from .sleep import start as sleep_start  # noqa: PLC0415
 
         _entry, tv = find_tv(hass, call.data["tv"])
-        sleep_start(hass, tv, call.data["minutes"], call.data["after"])
+        sleep_start(hass, tv, call.data["minutes"], call.data["after"], run=call.data.get("run") or [])
     hass.services.async_register(DOMAIN, "sleep_timer", _logged(hass, "sleep timer", sleep_timer), schema=SLEEP_SCHEMA)

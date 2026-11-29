@@ -38,7 +38,13 @@ async def _fire(hass: HomeAssistant, tv: dict[str, Any]) -> None:
     from .eventlog import record  # noqa: PLC0415
     from .play import power_off  # noqa: PLC0415
 
+    rec = timers(hass).get(tv[TV_ID]) or {}
     cancel(hass, tv[TV_ID])
+    for c in rec.get("run") or []:   # the Sleep button's triggers (a goodnight scene, lights off), then the room off
+        try:
+            await hass.services.async_call(c["domain"], c["service"], c["data"], blocking=True)
+        except Exception as err:  # noqa: BLE001 - say so, carry on turning off
+            record(hass, tv, f"sleep timer: {c['domain']}.{c['service']}", err)
     try:
         await power_off(hass, tv)
         _LOGGER.info("Plex Center: sleep timer turned %s off", tv.get(TV_NAME))
@@ -46,14 +52,15 @@ async def _fire(hass: HomeAssistant, tv: dict[str, Any]) -> None:
         record(hass, tv, "sleep timer", err)
 
 
-def start(hass: HomeAssistant, tv: dict[str, Any], minutes: int = 0, after: bool = False) -> dict[str, Any] | None:
-    """Set (or with neither, cancel) the TV's sleep timer. Returns its status."""
+def start(hass: HomeAssistant, tv: dict[str, Any], minutes: int = 0, after: bool = False,
+          run: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """Set (or with neither, cancel) the TV's sleep timer; `run`: calls made when it ends, before the room turns off."""
     from .tvs import tv_playing  # noqa: PLC0415
 
     cancel(hass, tv[TV_ID])
     if not minutes and not after:
         return None
-    rec: dict[str, Any] = {"mode": "after" if after else "minutes", "unsubs": []}
+    rec: dict[str, Any] = {"mode": "after" if after else "minutes", "unsubs": [], "run": list(run or [])}
     if after:
         ents = [e for e in (tv.get(TV_PIPUP), tv.get(TV_PLEX), tv.get(TV_ADB)) if e]
         rec["idle_since"] = None if tv_playing(hass, tv) else time.monotonic()

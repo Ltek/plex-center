@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.29.180
+// Version: v2026.11.29.181
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.29.180';
+const BUILD_NUMBER = 'v2026.11.29.181';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2371,13 +2371,36 @@ const CARD_CSS = `
 .plc-rm-btn:active, .plc-rm-skip:active, .plc-rm-play:active { filter: brightness(1.3); }
 .plc-rm-play { width: clamp(110px, 15vw, 180px); aspect-ratio: 1; border-radius: 50%; background: #000; border: 1.5px solid var(--rm-a); color: var(--rm-a); display: grid; place-items: center;
   position: relative; overflow: hidden; cursor: pointer; }
-.plc-rm-play ha-icon { --mdc-icon-size: min(90px, 16vw); }   /* its own size: not from the icon setting */
+.plc-rm-play { container-type: inline-size; }
+.plc-rm-play ha-icon { --mdc-icon-size: 52cqi; }   /* a share of the circle (it shrinks on small screens): never cut off */
+.plc-rm-center, .plc-rm-left, .plc-rm-right, .plc-rm-bottom { min-width: 0; }
 .plc-rm-skip { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: none; color: var(--rm-a); font: inherit; font-size: var(--rm-sub, 13px); letter-spacing: .1em;
   position: relative; overflow: hidden; padding: 14px; border-radius: 16px; cursor: pointer; }
 .plc-rm-skip ha-icon { --mdc-icon-size: calc(var(--rm-ic, 32px) * 1.5); }
 .plc-remote .plc-hold::after { background: color-mix(in srgb, var(--rm-a) 35%, transparent); }
 .plc-rm-popslot { position: absolute; right: 26px; bottom: calc(110px + env(safe-area-inset-bottom, 0px)); z-index: 3; width: min(480px, calc(100vw - 52px)); }
 .plc-remote button, .plc-remote [data-rmhold] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.plc-rm-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.plc-rm-tools:not(:has(button)) { display: none; }
+.plc-rm-tool { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--rm-line); background: #000;
+  color: var(--rm-a); font: inherit; font-size: min(var(--rm-sub, 13px), 3.2vw); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; position: relative; overflow: hidden; }
+.plc-rm-tool ha-icon { --mdc-icon-size: 18px; }
+.plc-rm-tool.on { border-color: var(--rm-a); }
+.plc-rm-tool.accent { background: var(--rm-a); color: #000; border-color: var(--rm-a); }
+.plc-rm-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.plc-rm-nav .plc-rm-btn { min-height: 64px; }
+.plc-rm-nav .plc-rm-btn.ok { border-color: var(--rm-a); }
+.plc-rm-next { display: grid; grid-template-columns: minmax(120px, 42%) 1fr; gap: 12px; align-items: start; }
+.plc-rm-next-img { aspect-ratio: 16 / 9; border-radius: 10px; background: #111 center / cover no-repeat; }
+.plc-rm-next-se { font-size: 12px; font-weight: 700; letter-spacing: .16em; opacity: .75; }
+.plc-rm-next-t { font-size: 18px; font-weight: 800; margin: 2px 0 4px; }
+.plc-rm-next-sum { font-size: 13px; line-height: 1.35; opacity: .8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: #ddd; }
+.plc-rm-next-play { width: 100%; margin: 12px 0; min-height: 56px; }
+.plc-rm-next-list { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.plc-rm-next-row { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; border: 1px solid var(--rm-line); background: none; color: var(--rm-a); font: inherit; text-align: left; cursor: pointer; }
+.plc-rm-next-row.on { border-color: var(--rm-a); background: color-mix(in srgb, var(--rm-a) 14%, transparent); }
+.plc-rm-next-row .i { flex: none; width: 72px; aspect-ratio: 16 / 9; border-radius: 6px; background: #111 center / cover no-repeat; }
+.plc-rm-next-row .t { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plc-rm-warn { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: #ffb300; box-shadow: 0 0 0 2px #000; }
 .plc-rm-btn.dead { opacity: .4; }
 .plc-rm-addl { max-height: calc(100% - 24px); overflow-y: auto; }
@@ -2402,15 +2425,51 @@ const CARD_CSS = `
 .plc-rm-black { position: absolute; inset: 0; z-index: 10; background: #000; display: none; place-items: center; cursor: pointer; }
 .plc-remote.black .plc-rm-black { display: grid; }
 .plc-rm-clock { color: var(--rm-a); opacity: .28; font-size: clamp(22px, 4vw, 40px); font-weight: 700; letter-spacing: .06em; transition: transform 2s ease; }
+/* phones on their side: little height, so a compact remote (smaller title, rows that fit, buttons in a row) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .plc-remote { padding: max(8px, env(safe-area-inset-top, 0px)) 16px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+  .plc-rm-eyebrow { font-size: 10px; }
+  .plc-rm-title { font-size: min(var(--rm-ttl, 60px), 7vw, 10vh); }
+  .plc-rm-sub { font-size: 12px; margin-top: 2px; }
+  .plc-rm-ends span { font-size: 10px; }
+  .plc-rm-ends b { font-size: min(calc(var(--rm-ttl, 60px) * .8), 6vw, 9vh); }
+  .plc-rm-x { width: 34px; height: 34px; }
+  .plc-rm-grid { gap: 8px; grid-template-rows: minmax(0, 1fr) minmax(48px, auto); }
+  .plc-rm-left { gap: 8px; grid-template-rows: repeat(3, minmax(0, 1fr)); }
+  .plc-rm-left .plc-rm-btn { min-height: 0; } .plc-rm-btn.mute .lbl { display: none; }
+  .plc-rm-center { padding: 6px 14px; gap: 6px; }
+  .plc-rm-ctl, .plc-rm-ctl.both { gap: clamp(10px, 3vw, 48px); }
+  .plc-rm-play { width: clamp(60px, 24vh, 150px); flex: none; }
+  .plc-rm-skip { gap: 2px; font-size: 11px; } .plc-rm-skip ha-icon { --mdc-icon-size: min(calc(var(--rm-ic, 32px) * 1.5), 11vh); }
+  .plc-rm-seek { font-size: 12px; gap: 10px; }
+  .plc-rm-tools { gap: 6px; } .plc-rm-tool { height: 28px; padding: 0 10px; font-size: 10px; } .plc-rm-tool ha-icon { --mdc-icon-size: 15px; }
+  .plc-rm-nav { gap: 6px; } .plc-rm-nav .plc-rm-btn { min-height: 0; height: min(64px, calc((100vh - 150px) / 3)); }
+  .plc-rm-nav .plc-rm-btn ha-icon { --mdc-icon-size: 22px; } .plc-rm-nav .plc-rm-btn .lbl { font-size: 14px; }
+  .plc-remote .plc-rm-bottom .plc-rm-btn .lbl { font-size: min(var(--rm-lbl, 26px), 2.6vw, 7cqi); }
+  .plc-rm-next { grid-template-columns: 34% 1fr; } .plc-rm-next-list { max-height: 30vh; }
+  .plc-rm-right.lights { gap: 6px; grid-auto-rows: minmax(36px, 1fr); }
+  .plc-rm-right.lights .plc-rm-btn { min-height: 36px; flex-direction: row; gap: 6px; padding: 4px 8px; }
+  .plc-rm-right.lights .plc-rm-btn .top { flex-direction: row; } .plc-rm-right.lights .plc-rm-btn ha-icon { --mdc-icon-size: 20px; }
+  .plc-rm-right.lights .plc-rm-btn .sub { font-size: 10.5px; letter-spacing: .08em; }
+  .plc-rm-bottom { gap: 8px; } .plc-rm-bottom .plc-rm-btn { min-height: 48px; flex-direction: row; gap: 10px; padding: 4px 10px; }
+  .plc-rm-bottom .plc-rm-btn ha-icon { --mdc-icon-size: 24px; } .plc-rm-bottom .plc-rm-btn .sub { font-size: 10px; }
+  .plc-rm-popslot { bottom: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+}
 /* phones and tablets held upright: stacked */
 @media (orientation: portrait) {
   .plc-remote { padding-left: 16px; padding-right: 16px; gap: 12px; }
-  .plc-rm-grid { grid-template-columns: 1fr; grid-template-rows: auto minmax(220px, 1fr) auto auto; gap: 12px; }
+  .plc-rm-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(200px, 1fr) auto auto; gap: 12px; }
+  .plc-rm-center { padding: 14px 10px; gap: 14px; }
+  .plc-rm-ctl, .plc-rm-ctl.both { gap: clamp(6px, 3vw, 28px); }
+  .plc-rm-play { width: clamp(80px, 26vw, 160px); flex: none; }
+  .plc-rm-skip ha-icon { --mdc-icon-size: min(calc(var(--rm-ic, 32px) * 1.5), 11vw); }
+  .plc-rm-skip { font-size: min(var(--rm-sub, 13px), 3.4vw); }
   .plc-rm-left { grid-row: 3; grid-template-rows: none; grid-template-columns: 1fr 1fr 1fr; }
   .plc-rm-center { grid-row: 2; }
   .plc-rm-right { grid-row: 1; flex-direction: row; } .plc-rm-right > * { min-height: 64px; }
-  .plc-rm-grid:has(.plc-rm-right.lights), .plc-rm-grid:has(.plc-rm-right.lights.two) { grid-template-columns: 1fr; }
-  .plc-rm-right.lights, .plc-rm-right.lights.two { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 48px; max-height: calc(3 * 48px + 20px); }
+  .plc-rm-grid:has(.plc-rm-right.lights), .plc-rm-grid:has(.plc-rm-right.lights.two) { grid-template-columns: minmax(0, 1fr); }
+  .plc-rm-right.lights, .plc-rm-right.lights.two { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 48px; max-height: calc(3 * 48px + 20px); }
+  .plc-rm-right.lights:empty { display: none; }
   .plc-rm-right.lights .plc-rm-btn { min-height: 48px; flex-direction: row; gap: 6px; padding: 6px; }
   .plc-rm-right.lights .plc-rm-btn ha-icon { --mdc-icon-size: 22px; }
   .plc-rm-right.lights .plc-rm-btn .sub { font-size: 11px; letter-spacing: .08em; }
@@ -2420,7 +2479,9 @@ const CARD_CSS = `
   .plc-rm-ends b { font-size: min(calc(var(--rm-ttl, 60px) * .55), 8vw); }
   .plc-rm-x { order: 2; position: absolute; top: max(14px, env(safe-area-inset-top, 0px)); right: 14px; }
   .plc-rm-ttl { padding-right: 48px; }
-  .plc-rm-bottom { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .plc-rm-bottom { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+  .plc-rm-bottom .plc-rm-btn { padding: 8px 4px; min-height: 64px; }
+  .plc-rm-left { gap: 10px; } .plc-rm-left .plc-rm-btn { min-height: 56px; }
   .plc-rm-bottom .plc-rm-btn .top { flex-direction: column; gap: 4px; }
   .plc-rm-bottom .plc-rm-btn .lbl { font-size: min(var(--rm-lbl, 30px), 4.2vw); }
   .plc-remote .plc-rm-bottom .plc-rm-btn .lbl { font-size: min(var(--rm-lbl, 30px), 4.2vw, 11cqi); }
@@ -5251,6 +5312,10 @@ Object.assign(PlexCenterCard.prototype, {
       if ((el = t('[data-rmsleep]'))) { this._rmSleepSet(el.dataset.rmsleep); return; }
       if ((el = t('[data-rmitem]'))) { const how = this._rmHow; this._rmHow = null; const [, i] = el.dataset.rmitem.split('|'); this._rmAddlPress(Number(i), how); return; }
       if ((el = t('[data-rmrun]'))) { const [i, j] = el.dataset.rmrun.split('|').map(Number); const x = this._rmAddl()[i], tr = x?.trig[j]; if (tr) this._rmRun({ ...tr, name: x.name }); return; }
+      if ((el = t('[data-rmseekto]'))) { const tv0 = this._rmTv(); this._hass.callService('plex_center', 'control', { tv: tv0.id, action: 'seek', value: Number(el.dataset.rmseekto) }).catch((e2) => this._toast(`seek: ${e2?.message || e2}`)); return; }
+      if ((el = t('[data-rmkey]'))) { const tv0 = this._rmTv(); this._hass.callService('plex_center', 'control', { tv: tv0.id, action: el.dataset.rmkey }).catch((e2) => this._toast(`${el.dataset.rmkey}: ${e2?.message || e2}`)); return; }
+      if ((el = t('[data-rmnextsel]'))) { this._rmNextSel = Number(el.dataset.rmnextsel); this._rmPaintPop(); return; }
+      if ((el = t('[data-rmnextplay]'))) { const ep = this._rmNext?.list?.[Number(el.dataset.rmnextplay)]; if (ep) { this._rmPop = null; this._rmPaintPop(); this._play(ep, 'play', { tv: this._rmTv() }); } return; }
       if ((el = t('[data-rmlset]'))) { const [i, k] = el.dataset.rmlset.split('|'); this._rmLightSet(Number(i), k); return; }
       if ((el = t('[data-rmpower]'))) { this._rmPowerPress(); return; }
       if ((el = t('[data-rmavstart]'))) { this._rmPop = null; this._rmPaintPop(); this._avStart(el.dataset.rmavstart); this._toast('Starting…'); return; }
@@ -6677,10 +6742,44 @@ class PlexCenterCardEditor extends HTMLElement {
     const f = this._hass?.services?.script?.[String(e).slice(7)]?.fields;
     return !!f && Object.values(f).some((x) => x?.required);
   }
+  /** A trigger list's triggers by its key: an Additional Button's index, or "b:<id>" for a fixed button. */
+  _rmaTrigsOf(key) {
+    if (String(key).startsWith('b:')) return rmBtnTrig((this._rmEd().remote_buttons || {})[String(key).slice(2)]);
+    return this._rmaList()[Number(key)]?.triggers || [];
+  }
+  /** The triggers editor (rows with Use, role and dropdown options, then the search with its type chips). */
+  _rmaTrigHtml(i, trig) {
+    const S = this._hass?.states || {}, used = trig.filter((t) => !t.off);
+    const trows = trig.map((t, j) => {
+      const e = t.entity || '', st = S[e], n = st?.attributes?.friendly_name || e || t.action, kind = rmKind(t), role = rmRole(t);
+      const badge = !e ? '<span class="plce-badge">action</span>' : !st ? '<span class="plce-badge bad">not found</span>' : st.state === 'unavailable' ? '<span class="plce-badge bad">unavailable</span>'
+        : this._rmaNeeds(e) ? '<span class="plce-badge bad">needs fields</span>' : '';
+      const roles = RM_ROLES[kind];
+      const roleSel = roles.length > 1 ? `<select class="plce-role" data-rmarole="${i}|${j}" title="What it does">${roles.map(([v, l]) => `<option value="${v}"${v === role ? ' selected' : ''}>${l}</option>`).join('')}</select>`
+        : `<span class="plce-badge">${roles[0][1]}</span>`;
+      const opts = kind === 'select' ? (st?.attributes?.options || []) : [];
+      const optSel = (f, label, none) => `<label class="plce-trigval">${label}<select data-rmatval="${i}|${j}|${f}"><option value="">${none}</option>
+        ${opts.map((o) => `<option value="${esc(o)}"${String(o) === String(t[f] ?? '') ? ' selected' : ''}>${esc(o)}</option>`).join('')}
+        ${t[f] && !opts.includes(t[f]) ? `<option value="${esc(t[f])}" selected>${esc(t[f])} (not an option now)</option>` : ''}</select></label>`;
+      const vals = kind === 'select' ? `<div class="plce-trigvals">${optSel('on_value', role === 'state' ? 'On when' : 'On', 'choose…')}${role === 'state' ? '' : optSel('off_value', 'Off', 'leave it (no Off)')}</div>`
+        : kind === 'other' ? `<div class="plce-trigvals"><label class="plce-trigval">On when it's<input type="text" data-rmatval="${i}|${j}|on_value" value="${esc(t.on_value ?? '')}" placeholder="on, open, playing" style="width:10em"></label></div>` : '';
+      return `<div class="plce-trig${t.off ? ' off' : ''}"><label class="plce-check"><input type="checkbox" data-rmause="${i}|${j}"${t.off ? '' : ' checked'}>Use</label>
+        <ha-icon icon="${RM_DOM_ICON[rmDomain(e)] || 'mdi:play'}"></ha-icon><span class="n">${esc(n)}</span><span class="id">${esc(e)}</span>${badge}${roleSel}
+        <button class="plce-reset" data-rmatdel="${i}|${j}" title="Remove"><ha-icon icon="mdi:close"></ha-icon></button></div>${vals}`;
+    }).join('');
+    const noState = String(i).startsWith('b:') ? false : used.length && !used.some((t) => rmKind(t) !== 'run');
+    const f = this._rmaF?.[i] || [];
+    return `${trows || '<p class="plce-hint">None yet: search below.</p>'}
+      ${noState ? '<p class="plce-hint">No trigger has a state: the button stays dim, and Toggle always runs On. Add a light, switch, dropdown or Other entity (State only) to show it.</p>' : ''}
+      <p class="plce-hint">"Use" includes a trigger in this button; it doesn't turn an automation on or off. An automation runs its actions (its conditions are skipped). On / Off: when it runs or what it does; State only: never changed, only shows whether the button is on.</p>
+      <div class="plce-trigadd"><input type="search" data-rmaq="${i}" value="${esc(this._rmaQ?.[i] || '')}" placeholder="Search scripts, automations, scenes, lights, switches, dropdowns">
+        <div class="plce-chiprow">${RM_TRIG_FILTERS.map(([k, n, d]) => `<button class="plce-pick${f.includes(k) ? ' on' : ''}" data-rmaf="${i}|${k}"><ha-icon icon="${RM_DOM_ICON[d[0]] || 'mdi:shape-outline'}"></ha-icon>${n}</button>`).join('')}</div>
+        <div class="plce-trigres" data-rmares="${i}">${this._rmaResults(i)}</div></div>`;
+  }
   _rmaResults(i) {
     const q = String(this._rmaQ?.[i] || '').trim().toLowerCase(), f = this._rmaF?.[i] || [];
     if (!q && !f.length) return '<p class="plce-hint">Type to search, or pick a type.</p>';
-    const S = this._hass?.states || {}, have = new Set((this._rmaList()[i]?.triggers || []).map((t) => t.entity));
+    const S = this._hass?.states || {}, have = new Set(this._rmaTrigsOf(i).map((t) => t.entity));
     const doms = (f.length ? RM_TRIG_FILTERS.filter(([k]) => f.includes(k)) : RM_TRIG_FILTERS).flatMap(([, , d]) => d);
     const hits = Object.keys(S).filter((e) => doms.includes(rmDomain(e)) && !have.has(e))
       .map((e) => [e, S[e].attributes?.friendly_name || e]).filter(([e, n]) => !q || e.toLowerCase().includes(q) || String(n).toLowerCase().includes(q))
@@ -6698,25 +6797,6 @@ class PlexCenterCardEditor extends HTMLElement {
       const trig = Array.isArray(x.triggers) ? x.triggers : [], mode = RM_MODES.some(([m]) => m === x.mode) ? x.mode : 'toggle';
       const used = trig.filter((t) => !t.off), runs = used.some(rmIsRun), dead = used.some((t) => rmDead(this._hass, t));
       const def = mode === 'popup' ? '0 (a tap)' : runs ? `${RM_RUN_HOLD} (it runs scripts)` : mode === 'taphold' ? '1000' : `${defHold} (the remote's)`;
-      const trows = trig.map((t, j) => {
-        const e = t.entity || '', st = S[e], n = st?.attributes?.friendly_name || e || t.action, kind = rmKind(t), role = rmRole(t);
-        const badge = !e ? '<span class="plce-badge">action</span>' : !st ? '<span class="plce-badge bad">not found</span>' : st.state === 'unavailable' ? '<span class="plce-badge bad">unavailable</span>'
-          : this._rmaNeeds(e) ? '<span class="plce-badge bad">needs fields</span>' : '';
-        const roles = RM_ROLES[kind];
-        const roleSel = roles.length > 1 ? `<select class="plce-role" data-rmarole="${i}|${j}" title="What it does">${roles.map(([v, l]) => `<option value="${v}"${v === role ? ' selected' : ''}>${l}</option>`).join('')}</select>`
-          : `<span class="plce-badge">${roles[0][1]}</span>`;
-        const opts = kind === 'select' ? (st?.attributes?.options || []) : [];
-        const optSel = (f, label, none) => `<label class="plce-trigval">${label}<select data-rmatval="${i}|${j}|${f}"><option value="">${none}</option>
-          ${opts.map((o) => `<option value="${esc(o)}"${String(o) === String(t[f] ?? '') ? ' selected' : ''}>${esc(o)}</option>`).join('')}
-          ${t[f] && !opts.includes(t[f]) ? `<option value="${esc(t[f])}" selected>${esc(t[f])} (not an option now)</option>` : ''}</select></label>`;
-        const vals = kind === 'select' ? `<div class="plce-trigvals">${optSel('on_value', role === 'state' ? 'On when' : 'On', 'choose…')}${role === 'state' ? '' : optSel('off_value', 'Off', 'leave it (no Off)')}</div>`
-          : kind === 'other' ? `<div class="plce-trigvals"><label class="plce-trigval">On when it's<input type="text" data-rmatval="${i}|${j}|on_value" value="${esc(t.on_value ?? '')}" placeholder="on, open, playing" style="width:10em"></label></div>` : '';
-        return `<div class="plce-trig${t.off ? ' off' : ''}"><label class="plce-check"><input type="checkbox" data-rmause="${i}|${j}"${t.off ? '' : ' checked'}>Use</label>
-          <ha-icon icon="${RM_DOM_ICON[rmDomain(e)] || 'mdi:play'}"></ha-icon><span class="n">${esc(n)}</span><span class="id">${esc(e)}</span>${badge}${roleSel}
-          <button class="plce-reset" data-rmatdel="${i}|${j}" title="Remove"><ha-icon icon="mdi:close"></ha-icon></button></div>${vals}`;
-      }).join('');
-      const noState = used.length && !used.some((t) => rmKind(t) !== 'run');
-      const f = this._rmaF?.[i] || [];
       const title = `${esc(x.name || `Button ${i + 1}`)} <span class="plce-badge">${esc(RM_MODES.find(([m]) => m === mode)[1])}</span>${!used.length ? ' <span class="plce-badge bad">nothing in use</span>' : dead ? ' <span class="plce-badge bad">unavailable</span>' : ''}`;
       const acts = `<span class="plce-sumacts">
           <button class="plce-act" data-rmamove="${i}|-1" title="Move up"${i ? '' : ' disabled'}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
@@ -6731,12 +6811,7 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-row plce-nowrap"><label class="lbl">${mode === 'taphold' ? 'Hold to turn on' : mode === 'popup' ? 'Hold to open' : 'Hold for'}</label><input type="number" min="0" max="10000" step="100" data-rma="${i}|hold_ms" value="${esc(x.hold_ms ?? '')}" placeholder="${def}" style="width:11em"> ms</div>
         ${mode === 'popup' ? `<div class="plce-row plce-nowrap"><label class="lbl">Run buttons: hold</label><input type="number" min="0" max="10000" step="100" data-rma="${i}|run_hold_ms" value="${esc(x.run_hold_ms ?? '')}" placeholder="${RM_RUN_HOLD}" style="width:11em"> ms</div>` : ''}
         <div class="plce-group">Triggers</div>
-        ${trows || '<p class="plce-hint">None yet: search below.</p>'}
-        ${noState ? '<p class="plce-hint">No trigger has a state: the button stays dim, and Toggle always runs On. Add a light, switch, dropdown or Other entity (State only) to show it.</p>' : ''}
-        <p class="plce-hint">"Use" includes a trigger in this button; it doesn't turn an automation on or off. An automation runs its actions (its conditions are skipped). On / Off: when it runs or what it does; State only: never changed, only shows whether the button is on.</p>
-        <div class="plce-trigadd"><input type="search" data-rmaq="${i}" value="${esc(this._rmaQ?.[i] || '')}" placeholder="Search scripts, automations, scenes, lights, switches, dropdowns">
-          <div class="plce-chiprow">${RM_TRIG_FILTERS.map(([k, n, d]) => `<button class="plce-pick${f.includes(k) ? ' on' : ''}" data-rmaf="${i}|${k}"><ha-icon icon="${RM_DOM_ICON[d[0]] || 'mdi:shape-outline'}"></ha-icon>${n}</button>`).join('')}</div>
-          <div class="plce-trigres" data-rmares="${i}">${this._rmaResults(i)}</div></div>
+        ${this._rmaTrigHtml(i, trig)}
 `);
     }).join('');
     const ed = this._rmEd(), legacy = !Array.isArray(ed.remote_addl) && arr.length;
@@ -6762,7 +6837,11 @@ class PlexCenterCardEditor extends HTMLElement {
     const tvs = this._conf?.tvs || [], ed = this._rmEd(), btns = ed.remote_buttons || {}, defHold = Number(this._c('remote_hold_ms'));
     const NAMES = { vol_up: 'Volume up', mute: 'Mute', vol_down: 'Volume down', back: 'Skip back', play: 'Play / Pause', fwd: 'Skip forward', lighting: 'Lighting',
       intermission: 'Intermission', endshow: 'End show', sleep: 'Sleep' };
-    const ALSO = { mute: 1, back: 1, play: 1, fwd: 1, intermission: 1, endshow: 1 };
+    const ALSO = { mute: 1, back: 1, play: 1, fwd: 1 };
+    const TRIG_HINT = { intermission: 'On: when it pauses (lights up). Off: when you press it again and it resumes (lights down). It\'s lit while paused.',
+      endshow: 'On: when it stops (lights up). Off triggers don\'t run here.',
+      sleep: 'On: when the timer ends, just before the room turns off (a goodnight scene). Off: when you cancel the timer.' };
+    Object.assign(NAMES, { next: 'Next episode', nav: 'Navigate', subs: 'Subtitles', info: 'Info' });
     const slot = ([id, label, sub, icon, hold]) => {
       const o = btns[id] || {};
       return this._sub(`rmb:${id}`, `${esc(NAMES[id])}${o.hidden ? ' <span class="plce-badge">hidden</span>' : ''}`, `
@@ -6771,6 +6850,7 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-row"><label class="lbl">Icon</label><plce-icon-pick data-rmbicon="${id}" value="${esc(o.icon || '')}" placeholder="${esc(icon)}"></plce-icon-pick></div>
         ${ALSO[id] ? `<div class="plce-row"><label class="lbl">Also run</label><input type="text" list="plce-dl-run" data-rmb="${id}|also" value="${esc(o.also || '')}" placeholder="a script, scene or automation"></div>
           <p class="plce-hint">Runs after the button's own action (${id === 'intermission' ? 'Pause' : id === 'endshow' ? 'Stop' : NAMES[id]}): for example a script that sets the lights.</p>` : ''}
+        ${TRIG_HINT[id] ? `<div class="plce-group">Triggers</div><p class="plce-hint">${TRIG_HINT[id]}</p>${this._rmaTrigHtml(`b:${id}`, rmBtnTrig(o))}` : ''}
         <div class="plce-row plce-nowrap"><label class="lbl">Hold for</label><input type="number" min="0" max="10000" step="100" data-rmb="${id}|hold_ms" value="${esc(o.hold_ms ?? '')}"
           placeholder="${hold ? `${defHold} (the remote's)` : '0 (a tap)'}" style="width:9em"> ms</div>
         ${RM_OPTIONAL.includes(id) ? `<label class="plce-check"><input type="checkbox" data-rmb="${id}|hidden"${o.hidden ? ' checked' : ''}>Hide this button</label>` : ''}`);
@@ -7485,28 +7565,41 @@ class PlexCenterCardEditor extends HTMLElement {
     }));
     all('plce-icon-pick[data-rmaicon]', (el) => el.addEventListener('value-changed', (e) => setAddl((arr) => { arr[el.dataset.rmaicon].icon = (e.detail?.value || '').trim(); clean(arr[el.dataset.rmaicon]); })));
     all('[data-rmamode]', (b) => b.addEventListener('click', () => { const [i, m] = b.dataset.rmamode.split('|'); setAddl((arr) => { arr[i].mode = m; }); }));
+    // one trigger list: an Additional Button's (its index) or a fixed button's ("b:<id>", in remote_buttons; its old "Also run" goes)
+    const editTrig = (key, fn) => {
+      if (!String(key).startsWith('b:')) { setAddl((arr) => { const x = arr[Number(key)]; x.triggers = Array.isArray(x.triggers) ? x.triggers : []; fn(x.triggers); }); return; }
+      const id = String(key).slice(2), all2 = { ...(this._rmEd().remote_buttons || {}) }, o = { ...(all2[id] || {}) };
+      const tr = rmBtnTrig(o).map((t) => ({ ...t }));
+      fn(tr);
+      delete o.also;
+      if (tr.length) o.triggers = tr; else delete o.triggers;
+      if (Object.keys(o).length) all2[id] = o; else delete all2[id];
+      this._rmEdSet('remote_buttons', Object.keys(all2).length ? all2 : undefined);
+      this._emit(); this._render();
+    };
+    const kj = (v) => { const a = v.split('|'); return [a[0], Number(a[1]), a[2]]; };
     all('[data-rmause]', (el) => el.addEventListener('change', () => {
-      const [i, j] = el.dataset.rmause.split('|').map(Number);
-      setAddl((arr) => { const t = arr[i].triggers[j]; if (el.checked) delete t.off; else t.off = true; });
+      const [k, j] = kj(el.dataset.rmause);
+      editTrig(k, (tr) => { if (el.checked) delete tr[j].off; else tr[j].off = true; });
     }));
     all('[data-rmarole]', (el) => el.addEventListener('change', () => {
-      const [i, j] = el.dataset.rmarole.split('|').map(Number);
-      setAddl((arr) => { const t = arr[i].triggers[j]; if (el.value) t.role = el.value; else delete t.role; });
+      const [k, j] = kj(el.dataset.rmarole);
+      editTrig(k, (tr) => { if (el.value) tr[j].role = el.value; else delete tr[j].role; });
     }));
     all('[data-rmatval]', (el) => el.addEventListener('change', () => {
-      const [i, j, f] = el.dataset.rmatval.split('|'), v = el.value.trim();
-      setAddl((arr) => { const t = arr[i].triggers[j]; if (v) t[f] = v; else delete t[f]; });
+      const [k, j, f] = kj(el.dataset.rmatval), v = el.value.trim();
+      editTrig(k, (tr) => { if (v) tr[j][f] = v; else delete tr[j][f]; });
     }));
-    all('[data-rmatdel]', (b) => b.addEventListener('click', () => { const [i, j] = b.dataset.rmatdel.split('|').map(Number); setAddl((arr) => { arr[i].triggers.splice(j, 1); }); }));
+    all('[data-rmatdel]', (b) => b.addEventListener('click', () => { const [k, j] = kj(b.dataset.rmatdel); editTrig(k, (tr) => { tr.splice(j, 1); }); }));
     const wirePicks = (root) => root.querySelectorAll('[data-rmapick]').forEach((b) => b.addEventListener('click', () => {
-      const [i, e] = b.dataset.rmapick.split('|');
-      (this._rmaQ ||= {})[i] = '';
-      setAddl((arr) => { arr[i].triggers = [...(Array.isArray(arr[i].triggers) ? arr[i].triggers : []), { entity: e, ...(this._rmaNeeds(e) ? { off: true } : {}) }]; });
+      const v = b.dataset.rmapick, cut = v.indexOf('|'), k = v.slice(0, cut), e = v.slice(cut + 1);
+      (this._rmaQ ||= {})[k] = '';
+      editTrig(k, (tr) => { tr.push({ entity: e, ...(this._rmaNeeds(e) ? { off: true } : {}) }); });
     }));
     wirePicks(this);
     all('[data-rmaq]', (el) => el.addEventListener('input', () => {   // only the results repaint, so typing keeps its place
       const i = el.dataset.rmaq; (this._rmaQ ||= {})[i] = el.value;
-      const box = this.querySelector(`[data-rmares="${i}"]`); if (box) { box.innerHTML = this._rmaResults(Number(i)); wirePicks(box); }
+      const box = this.querySelector(`[data-rmares="${i}"]`); if (box) { box.innerHTML = this._rmaResults(i); wirePicks(box); }
     }));
     all('[data-rmaf]', (b) => b.addEventListener('click', () => {
       const [i, d] = b.dataset.rmaf.split('|'), cur = (this._rmaF ||= {})[i] || [];
@@ -7706,10 +7799,14 @@ const RM_SLOTS = [
   ['back', '', '', 'mdi:rotate-left', true], ['play', '', '', 'mdi:play', true], ['fwd', '', '', 'mdi:rotate-right', true],
   ['intermission', 'Intermission', 'Pause', 'mdi:coffee-outline', true], ['endshow', 'End show', 'Stop', 'mdi:white-balance-sunny', true],
   ['sleep', 'Sleep', '', 'mdi:weather-night', true],
+  ['next', 'Next episode', '', 'mdi:skip-next-circle-outline', false], ['nav', 'Navigate', '', 'mdi:gamepad-round-outline', false],
+  ['subs', 'Subtitles', '', 'mdi:subtitles-outline', false], ['info', 'Info', '', 'mdi:information-outline', false],
 ];
+/** The small buttons under the seek bar (Skip intro / credits shows there by itself when it applies). */
+const RM_TOOLS = ['next', 'nav', 'subs', 'info'];
 const RM_SLOT = Object.fromEntries(RM_SLOTS.map((x) => [x[0], x]));
 /** Buttons that can be hidden (the rest are the remote itself). */
-const RM_OPTIONAL = ['intermission', 'endshow', 'sleep'];
+const RM_OPTIONAL = ['intermission', 'endshow', 'sleep', ...RM_TOOLS];
 const ROW_TEXT_KEYS = ['title_text', 'line1_text', 'line2_text', 'line3_text', 'line4_text', 'line5_text'];
 /** The Remote's settings each TV can have its own of (remote_tvs[tv]); the rest are the same on every TV. */
 const RM_PER_TV = ['remote_buttons', 'remote_addl', 'remote_lights', 'remote_extra', 'remote_lights_popup'];
@@ -7742,6 +7839,47 @@ function rmTrigOn(hass, t) {
   if (t.on_value !== undefined && t.on_value !== '') return String(st.state) === String(t.on_value);
   return rmKind(t) === 'select' ? false : rmIsOn(st);
 }
+/** What a list of triggers does now: for On and for Off (lights / switches, dropdown options, scripts), whether any
+ *  trigger with a state is on (State only ones decide if there are any), and whether one is unavailable. */
+function rmActs(hass, triggers) {
+  const S = hass?.states || {};
+  const trig = (Array.isArray(triggers) ? triggers : []).filter((t) => t && (t.entity || t.action));
+  const used = trig.filter((t) => !t.off), ok = used.filter((t) => !rmDead(hass, t));
+  const runs = ok.filter((t) => rmKind(t) === 'run'), tog = ok.filter((t) => rmKind(t) === 'toggle');
+  const sels = ok.filter((t) => rmKind(t) === 'select' && rmRole(t) === '');
+  const act = {
+    on: { ids: tog.filter((t) => ['', 'on'].includes(rmRole(t))).map((t) => t.entity), sels: sels.filter((t) => t.on_value), runs: runs.filter((t) => rmRole(t) === 'on') },
+    off: { ids: tog.filter((t) => ['', 'off'].includes(rmRole(t))).map((t) => t.entity), sels: sels.filter((t) => t.off_value), runs: runs.filter((t) => rmRole(t) === 'off') },
+  };
+  const has = (a) => a.ids.length + a.sels.length + a.runs.length > 0;
+  const stateful = ok.filter((t) => rmKind(t) !== 'run'), ind = stateful.filter((t) => rmRole(t) === 'state'), judge = ind.length ? ind : stateful;
+  return { trig, used, runs, sw: tog, act, canOn: has(act.on), canOff: has(act.off), stateful: stateful.length > 0,
+    on: judge.some((t) => rmTrigOn(hass, t)), warn: used.some((t) => rmDead(hass, t)), S };
+}
+/** The calls for On or Off: [{domain, service, data}]. */
+function rmCalls(act, on) {
+  const a = on ? act.on : act.off, out = [];
+  if (a.ids.length) out.push({ domain: 'homeassistant', service: on ? 'turn_on' : 'turn_off', data: { entity_id: a.ids } });
+  for (const t of a.sels) out.push({ domain: rmDomain(t.entity), service: 'select_option', data: { entity_id: t.entity, option: String(on ? t.on_value : t.off_value) } });
+  for (const t of a.runs) {
+    if (t.action && /^[a-z_]+\.[a-z0-9_]+$/.test(t.action)) {
+      let data = {};
+      try { data = typeof t.data === 'string' && t.data.trim() ? JSON.parse(t.data) : (t.data && typeof t.data === 'object' ? t.data : {}); } catch { data = {}; }
+      const [d, sv] = t.action.split('.');
+      out.push({ domain: d, service: sv, data: { ...(t.entity ? { entity_id: t.entity } : {}), ...data } });
+    } else {
+      const c = rmEntityCall(t.entity);
+      if (c) out.push(c);
+    }
+  }
+  return out;
+}
+/** A fixed button's (Intermission, End show, Sleep) triggers: its own, or its old "Also run" entity as an On trigger. */
+function rmBtnTrig(o) { return Array.isArray(o?.triggers) ? o.triggers : o?.also ? [{ entity: o.also }] : []; }
+/** The services the sleep timer may run when it ends (the integration checks the same list). */
+const SLEEP_OK = { homeassistant: ['turn_on', 'turn_off'], light: ['turn_on', 'turn_off'], switch: ['turn_on', 'turn_off'], input_boolean: ['turn_on', 'turn_off'],
+  fan: ['turn_on', 'turn_off'], cover: ['open_cover', 'close_cover'], input_select: ['select_option'], select: ['select_option'], script: ['turn_on'], scene: ['turn_on'],
+  automation: ['trigger'], button: ['press'], input_button: ['press'], input_number: ['set_value'], number: ['set_value'], input_text: ['set_value'], text: ['set_value'] };
 /** The .179 on / off state ("On when" / Turn on / Turn off) as triggers (read only: the config changes when edited). */
 function rmaNorm(x) {
   const o = x?.onoff;
@@ -8064,7 +8202,9 @@ Object.assign(PlexCenterCard.prototype, {
   _rmBtn(id) {
     const own = (this._rmCfg('remote_buttons') || {})[id] || {}, [, label, sub, icon, hold] = RM_SLOT[id];
     const holdMs = own.hold_ms !== undefined && own.hold_ms !== '' ? Number(own.hold_ms) : hold ? Number(cfg(this._c, 'remote_hold_ms')) : 0;
-    return { id, label: own.label ?? label, sub: own.sub ?? sub, icon: own.icon || icon, also: own.also || '', hold: Math.max(0, holdMs || 0), hidden: !!own.hidden };
+    const trigd = ['intermission', 'endshow', 'sleep'].includes(id);
+    return { id, label: own.label ?? label, sub: own.sub ?? sub, ownSub: own.sub !== undefined, icon: own.icon || icon, also: trigd ? '' : own.also || '',
+      hold: Math.max(0, holdMs || 0), hidden: !!own.hidden, ...(trigd ? { acts: rmActs(this._hass, rmBtnTrig(own)) } : {}) };
   },
   /** The remote TV's Additional Buttons, each with what it uses now (in use and there), whether it's lit, its hold. */
   /** The remote TV's Additional Buttons, each with what it does now: its triggers in use (and there) by what they do
@@ -8073,24 +8213,14 @@ Object.assign(PlexCenterCard.prototype, {
   _rmAddl() {
     const S = this._hass?.states || {}, defHold = Number(cfg(this._c, 'remote_hold_ms')) || 0;
     return rmAddlOf((k) => this._rmCfg(k)).map((x, i) => {
-      const trig = (Array.isArray(x.triggers) ? x.triggers : []).filter((t) => t && (t.entity || t.action));
-      const used = trig.filter((t) => !t.off), ok = used.filter((t) => !rmDead(this._hass, t));
-      const runs = ok.filter((t) => rmKind(t) === 'run'), tog = ok.filter((t) => rmKind(t) === 'toggle');
-      const sels = ok.filter((t) => rmKind(t) === 'select' && rmRole(t) === '');
-      const act = {
-        on: { ids: tog.filter((t) => ['', 'on'].includes(rmRole(t))).map((t) => t.entity), sels: sels.filter((t) => t.on_value), runs: runs.filter((t) => rmRole(t) === 'on') },
-        off: { ids: tog.filter((t) => ['', 'off'].includes(rmRole(t))).map((t) => t.entity), sels: sels.filter((t) => t.off_value), runs: runs.filter((t) => rmRole(t) === 'off') },
-      };
-      const has = (a) => a.ids.length + a.sels.length + a.runs.length > 0;
-      const stateful = ok.filter((t) => rmKind(t) !== 'run'), ind = stateful.filter((t) => rmRole(t) === 'state'), judge = ind.length ? ind : stateful;
-      const on = judge.some((t) => rmTrigOn(this._hass, t)) || (!!x.lit && rmIsOn(S[x.lit]));
+      const a = rmActs(this._hass, x.triggers);
+      const on = a.on || (!!x.lit && rmIsOn(S[x.lit]));
       const mode = RM_MODES.some(([m]) => m === x.mode) ? x.mode : 'toggle';
-      const def = mode === 'popup' ? 0 : runs.length ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;   // opening a popup changes nothing: a tap
+      const def = mode === 'popup' ? 0 : a.runs.length ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;   // opening a popup changes nothing: a tap
       let hold = x.hold_ms !== undefined && x.hold_ms !== '' ? Math.max(0, Number(x.hold_ms) || 0) : def;
       if (mode === 'taphold' && hold < 300) hold = 1000;   // the hold is what turns it on
       const runHold = x.run_hold_ms !== undefined && x.run_hold_ms !== '' ? Math.max(0, Number(x.run_hold_ms) || 0) : RM_RUN_HOLD;
-      return { ...x, i, mode, trig, used, runs, sw: tog, act, canOn: has(act.on), canOff: has(act.off), stateful: stateful.length > 0, hold, runHold,
-        on, swOn: on, warn: used.some((t) => rmDead(this._hass, t)) };
+      return { ...x, ...a, i, mode, hold, runHold, on, swOn: on };
     });
   },
   _openRemote() {
@@ -8202,9 +8332,16 @@ Object.assign(PlexCenterCard.prototype, {
       <div class="plc-rm-grid">
         <div class="plc-rm-left">${this._rmBtnHtml(b('vol_up'), 'vol')}${this._rmBtnHtml(b('mute'), 'mute')}${this._rmBtnHtml(b('vol_down'), 'vol')}</div>
         <div class="plc-rm-center"><div class="plc-rm-ctl${both ? ' both' : ''}">${both ? `${skip('back', '−', 30)}${skip('back', '−', 10)}${playBtn}${skip('fwd', '+', 10)}${skip('fwd', '+', 30)}` : `${skip('back', '−')}${playBtn}${skip('fwd', '+')}`}</div>
-          ${live ? `<div class="plc-rm-seek"><span data-rmpos>0:00</span><div class="plc-rm-track" data-rmseek><i data-rmfill></i><b data-rmknob></b></div><span data-rmdur>${esc(fmtTime(Number(np.st.attributes.media_duration) || 0))}</span></div>` : ''}</div>
+          ${live ? `<div class="plc-rm-seek"><span data-rmpos>0:00</span><div class="plc-rm-track" data-rmseek><i data-rmfill></i><b data-rmknob></b></div><span data-rmdur>${esc(fmtTime(Number(np.st.attributes.media_duration) || 0))}</span></div>` : ''}
+          ${(() => {
+            const ep = live && (this._sessionFor(tv)?.type === 'episode' || /^S\d+ · E\d+/.test(np.sub || ''));
+            const tools = RM_TOOLS.map((id) => b(id)).filter((x) => !x.hidden && (x.id !== 'next' || ep) && (live || x.id === 'nav'));
+            return `<div class="plc-rm-tools"><span data-rmskipmk></span>${tools.map((x) => `<button class="plc-rm-tool${this._rmPop === x.id ? ' on' : ''}" data-rm="${x.id}" data-rmhold="${x.hold}" data-rmlabel="${esc(x.label)}">
+              <ha-icon icon="${esc(x.icon)}"></ha-icon><span>${esc(x.label)}</span></button>`).join('')}</div>`;
+          })()}</div>
         <div class="plc-rm-right lights${addl.length > 5 ? ' two' : ''}">${rightHtml}</div>
-        <div class="plc-rm-bottom">${this._rmBtnHtml(b('intermission'), 'wide')}${this._rmBtnHtml(b('endshow'), 'wide')}
+        <div class="plc-rm-bottom">${(() => { const im = b('intermission'), paused = live && np.st.state === 'paused';
+          return this._rmBtnHtml({ ...im, sub: im.ownSub ? im.sub : (paused ? 'Resume' : im.sub) }, `wide${paused ? ' lit' : ''}`); })()}${this._rmBtnHtml(b('endshow'), 'wide')}
           ${this._rmBtnHtml({ ...b('sleep'), sub: sleepSub }, `wide${sl ? ' lit' : ''}`)}${pw && pwPos === 'bottom' ? this._rmPowerHtml(pw, 'bottom') : ''}</div>
       </div>
       <div class="plc-rm-popslot"></div>${demosOn && this._v.rmDemos ? '<div class="plc-rm-demoslot" data-dmslot></div>' : ''}
@@ -8232,6 +8369,13 @@ Object.assign(PlexCenterCard.prototype, {
     const fill = box.querySelector('[data-rmfill]'), knob = box.querySelector('[data-rmknob]');
     if (fill) fill.style.width = pct; if (knob) knob.style.left = pct;
     const pos = box.querySelector('[data-rmpos]'); if (pos) pos.textContent = fmtTime(sp);
+    const mk = box.querySelector('[data-rmskipmk]');
+    if (mk && np?.live) {
+      this._markersFor(np);
+      const sk = markerSkip(this._mk?.tv === tv?.id ? this._mk : null, p, d);
+      const html = sk ? `<button class="plc-rm-tool accent" data-rmseekto="${Math.round(sk.to)}"><ha-icon icon="mdi:skip-forward"></ha-icon><span>${esc(sk.label)}</span></button>` : '';
+      if (mk.dataset.v !== html) { mk.dataset.v = html; mk.innerHTML = html; }
+    }
     const c = box.querySelector('[data-rmclock]');
     if (c) {
       const now = new Date(), t = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: cfg(this._c, 'clock') !== '24' });
@@ -8261,6 +8405,15 @@ Object.assign(PlexCenterCard.prototype, {
         ${sl ? opt('off', 'Cancel', 'Keep it on') : ''}</div></div>`;
       return;
     }
+    if (this._rmPop === 'nav') {
+      const k = (key, icon, label, cls = '') => `<button class="plc-rm-btn ${cls}" data-rmkey="${key}" title="${esc(label)}"><span class="top"><ha-icon icon="${icon}"></ha-icon></span>${cls.includes('ok') ? '<span class="lbl">OK</span>' : ''}</button>`;
+      box.innerHTML = `<div class="plc-rm-pop">${head('Navigate')}<div class="plc-rm-nav">
+        ${k('back', 'mdi:arrow-u-left-top', 'Back')}${k('up', 'mdi:chevron-up', 'Up')}${k('home', 'mdi:home-outline', 'Home')}
+        ${k('left', 'mdi:chevron-left', 'Left')}${k('select', 'mdi:circle-medium', 'OK', 'ok')}${k('right', 'mdi:chevron-right', 'Right')}
+        ${k('info', 'mdi:information-outline', 'Info')}${k('down', 'mdi:chevron-down', 'Down')}${k('captions', 'mdi:subtitles-outline', 'Subtitles')}</div></div>`;
+      return;
+    }
+    if (this._rmPop === 'next') { box.innerHTML = `<div class="plc-rm-pop plc-rm-addl">${head('Next episode')}${this._rmNextHtml()}</div>`; return; }
     const x = String(this._rmPop).startsWith('addl:') ? this._rmAddl()[Number(String(this._rmPop).slice(5))] : null;
     if (!x) { this._rmPop = null; box.innerHTML = ''; return; }
     box.innerHTML = `<div class="plc-rm-pop plc-rm-addl">${head(x.name || 'Buttons')}${this._rmAddlPopHtml(x)}</div>`;
@@ -8313,8 +8466,16 @@ Object.assign(PlexCenterCard.prototype, {
       case 'back': await ctl('skip', -step); break;
       case 'fwd': await ctl('skip', step); break;
       case 'play': await ctl(playing ? 'pause' : 'play'); break;
-      case 'intermission': await ctl('pause'); break;
-      case 'endshow': await ctl('stop'); break;
+      case 'intermission': {   // a toggle: pause and its On triggers; while paused, resume and its Off triggers
+        const st = nowPlaying(this._hass, tv, this._c)?.st?.state;
+        if (st === 'paused') { await ctl('play'); await this._rmTurn(b.acts, false); } else { if (playing) await ctl('pause'); await this._rmTurn(b.acts, true); }
+        return;
+      }
+      case 'endshow': await ctl('stop'); await this._rmTurn(b.acts, true); return;
+      case 'subs': await ctl('captions'); return;
+      case 'info': await ctl('info'); return;
+      case 'nav': this._rmPop = this._rmPop === 'nav' ? null : 'nav'; this._rmPaintPop(); return;
+      case 'next': if (this._rmPop === 'next') { this._rmPop = null; this._rmPaintPop(); return; } this._rmPop = 'next'; this._rmNextLoad(); return;
       case 'sleep': this._rmPop = this._rmPop === 'sleep' ? null : 'sleep'; this._rmPaintPop(); return;
       case 'full': this._closeRemote(); this._showPlaying(tv); return;
       default: break;
@@ -8338,11 +8499,40 @@ Object.assign(PlexCenterCard.prototype, {
   },
   /** On or off: its lights and switches, its dropdowns' On / Off options, and its scripts / scenes / automations for that way. */
   async _rmTurn(x, on) {
-    const a = on ? x.act.on : x.act.off, jobs = [];
-    if (a.ids.length) jobs.push(this._rmCall('homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: a.ids }));
-    for (const t of a.sels) jobs.push(this._rmCall(rmDomain(t.entity), 'select_option', { entity_id: t.entity, option: String(on ? t.on_value : t.off_value) }));
-    jobs.push(...a.runs.map((t) => this._rmRun({ ...t, name: x.name })));
-    await Promise.all(jobs);
+    await Promise.all(rmCalls(x.act, on).map((c) => this._rmCall(c.domain, c.service, c.data)));
+  },
+  /** Next episode: what's after the episode playing (the rest of its season, then the next season's first). */
+  async _rmNextLoad() {
+    const tv = this._rmTv(), sess = this._sessionFor(tv);
+    this._rmNext = { loading: true }; this._rmNextSel = 0; this._rmPaintPop();
+    try {
+      if (!sess?.key || sess.type !== 'episode') throw new Error('No episode is playing on this TV');
+      const it = await cached(this._hass, `item:${tv.id}:${sess.key}`, REFRESH_MS, () => ws(this._hass, 'item', { tv: tv.id, key: sess.key }));
+      let list = [];
+      const sk = it.season_key || sess.season_key;
+      if (sk) {
+        const season = await cached(this._hass, `item:${tv.id}:${sk}`, REFRESH_MS, () => ws(this._hass, 'item', { tv: tv.id, key: sk }));
+        const eps = season?.episodes || [], at = eps.findIndex((e) => e.key === sess.key);
+        list = at >= 0 ? eps.slice(at + 1) : eps.filter((e) => Number(e.episode) > Number(it.episode));
+      }
+      if (!list.length && it.next) list = [it.next];
+      this._rmNext = { list, show: it.show || sess.show };
+    } catch (e) { this._rmNext = { err: e?.message || String(e) }; }
+    if (this._rmPop === 'next') this._rmPaintPop();
+  },
+  _rmNextHtml() {
+    const n = this._rmNext || {};
+    if (n.loading) return '<p class="plc-rm-empty">Finding the next episodes…</p>';
+    if (n.err) return `<p class="plc-rm-empty">${esc(n.err)}</p>`;
+    if (!n.list?.length) return '<p class="plc-rm-empty">This is the last episode.</p>';
+    const sel = Math.min(this._rmNextSel || 0, n.list.length - 1), e = n.list[sel], hold = Number(cfg(this._c, 'remote_hold_ms')) || 0;
+    const img = (x) => (x.still || x.art || x.poster ? ` style="background-image:url('${cssUrl(x.still || x.art || x.poster)}')"` : '');
+    return `<div class="plc-rm-next"><div class="plc-rm-next-img"${img(e)}></div>
+        <div class="plc-rm-next-txt"><div class="plc-rm-next-se">S${esc(e.season ?? '')} · E${esc(e.episode ?? '')}${e.duration ? ` · ${esc(fmtRun(e.duration))}` : ''}</div>
+          <div class="plc-rm-next-t">${esc(e.title || '')}</div>${e.summary ? `<div class="plc-rm-next-sum">${esc(e.summary)}</div>` : ''}</div></div>
+      <button class="plc-rm-btn plc-rm-next-play" data-rmnextplay="${sel}" data-rmhold="${hold}" data-rmlabel="Play ${esc(e.title || 'it')}"><span class="top"><ha-icon icon="mdi:play"></ha-icon><span class="lbl">Play</span></span></button>
+      ${n.list.length > 1 ? `<div class="plc-rm-next-list">${n.list.map((x, k) => `<button class="plc-rm-next-row${k === sel ? ' on' : ''}" data-rmnextsel="${k}">
+        <span class="i"${img(x)}></span><span class="t">${esc(`E${x.episode ?? ''} · ${x.title || ''}`)}</span>${x.watched ? '<ha-icon icon="mdi:check"></ha-icon>' : ''}</button>`).join('')}</div>` : ''}`;
   },
   /** The popup's On / Off and its sliders (applied when you let go): to every light that supports it, in its range. */
   async _rmLightSet(i, k, v) {
@@ -8363,9 +8553,13 @@ Object.assign(PlexCenterCard.prototype, {
   async _rmSleepSet(v) {
     const tv = this._rmTv();
     if (!tv) return;
+    const b = this._rmBtn('sleep');
+    const ok = (c) => (SLEEP_OK[c.domain] || []).includes(c.service);
+    const run = v === 'off' ? [] : rmCalls(b.acts.act, true).filter(ok);
     const data = v === 'after' ? { after: true } : v === 'off' ? {} : { minutes: Number(v) };
     try {
-      await this._hass.callService('plex_center', 'sleep_timer', { tv: tv.id, ...data });
+      await this._hass.callService('plex_center', 'sleep_timer', { tv: tv.id, ...data, ...(run.length ? { run } : {}) });
+      if (v === 'off') await this._rmTurn(b.acts, false);
       this._toast(v === 'off' ? 'Sleep timer off' : v === 'after' ? `${tvLabel(tv)} turns off when this ends` : `${tvLabel(tv)} turns off in ${v} min`);
     } catch (e) { this._toast(`Sleep timer: ${e?.message || e}`); }
     this._rmPop = null;

@@ -45,7 +45,7 @@ control:
       required: true
       selector:
         select:
-          options: [play, pause, play_pause, stop, home, seek, skip, volume_up, volume_down, volume_set, mute, power_on, power_off]
+          options: [play, pause, play_pause, stop, home, seek, skip, volume_up, volume_down, volume_set, mute, power_on, power_off, up, down, left, right, select, back, info, captions]
     value:
       example: -10
       selector:
@@ -108,6 +108,9 @@ sleep_timer:
     after:
       selector:
         boolean:
+    run:
+      selector:
+        object:
 search:
   fields:
     query:
