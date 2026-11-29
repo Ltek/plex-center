@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.29.178
+// Version: v2026.11.29.179
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.29.178';
+const BUILD_NUMBER = 'v2026.11.29.179';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -6685,6 +6685,27 @@ class PlexCenterCardEditor extends HTMLElement {
       <span class="n">${esc(n)}</span><span class="id">${esc(e)}</span>${this._rmaNeeds(e) ? '<span class="plce-badge bad">needs fields</span>' : ''}<ha-icon class="add" icon="mdi:plus"></ha-icon></button>`).join('')
       || '<p class="plce-hint">Nothing matches.</p>';
   }
+  /** One "set to" row: an entity, then its value (a select's options; on / off for switches; nothing for scripts). */
+  _rmaOOPick(i, path, t, label, hint) {
+    const S = this._hass?.states || {}, e = t?.entity || '', d = rmDomain(e), st = S[e];
+    const opts = RM_SELECTS.includes(d) ? (st?.attributes?.options || []) : null;
+    const val = t?.value ?? '';
+    const valHtml = !e || RM_RUN_DOMAINS.includes(d) ? '' : opts
+      ? `<select data-rmaoo="${i}|${path}value"><option value="">${path ? 'choose…' : 'any on state'}</option>${opts.map((o) => `<option value="${esc(o)}"${String(o) === String(val) ? ' selected' : ''}>${esc(o)}</option>`).join('')}${val && !opts.includes(val) ? `<option value="${esc(val)}" selected>${esc(val)} (not an option now)</option>` : ''}</select>`
+      : ['input_number', 'number', 'input_text', 'text'].includes(d) || !path
+        ? `<input type="text" data-rmaoo="${i}|${path}value" value="${esc(val)}" placeholder="${path ? 'value' : 'on'}" style="width:9em">`
+        : `<select data-rmaoo="${i}|${path}value"><option value=""${val === '' ? ' selected' : ''}>${path === 'on.' ? 'on' : 'off'} (default)</option><option value="on"${val === 'on' ? ' selected' : ''}>on</option><option value="off"${val === 'off' ? ' selected' : ''}>off</option></select>`;
+    return `<div class="plce-row"><label class="lbl">${label}</label><input type="text" list="plce-dl-state" data-rmaoo="${i}|${path}entity" value="${esc(e)}" placeholder="${esc(hint)}">
+      ${valHtml}${e && !st ? '<span class="plce-badge bad">not found</span>' : ''}</div>`;
+  }
+  _rmaOOHtml(x, i) {
+    const o = x.onoff && typeof x.onoff === 'object' ? x.onoff : null;
+    return `<label class="plce-check"><input type="checkbox" data-rmaooon="${i}"${o ? ' checked' : ''}>On / off state</label>
+      ${o ? `<p class="plce-hint">For a scene that's an option of a dropdown (or any entity with its own on and off): the button is lit while it's on; Turn off runs when it's on, Turn on when it's not.</p>
+        ${this._rmaOOPick(i, '', o, 'On when', 'input_select.…, switch.…')}
+        ${this._rmaOOPick(i, 'on.', o.on, 'Turn on', 'the same entity, or a script / scene')}
+        ${this._rmaOOPick(i, 'off.', o.off, 'Turn off', 'the same entity, or a script / scene')}` : ''}`;
+  }
   _rmAddlBody() {
     const arr = this._rmaList(), S = this._hass?.states || {}, defHold = Number(this._c('remote_hold_ms'));
     const MODE_HINT = { popup: 'Opens a popup: a Run button for each script, scene and automation, and one set of controls for all its lights and switches.',
@@ -6703,7 +6724,7 @@ class PlexCenterCardEditor extends HTMLElement {
           <button class="plce-reset" data-rmatdel="${i}|${j}" title="Remove"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
       }).join('');
       const f = this._rmaF?.[i] || [];
-      const title = `${esc(x.name || `Button ${i + 1}`)} <span class="plce-badge">${esc(RM_MODES.find(([m]) => m === mode)[1])}</span>${!used.length ? ' <span class="plce-badge bad">nothing in use</span>' : dead ? ' <span class="plce-badge bad">unavailable</span>' : ''}`;
+      const title = `${esc(x.name || `Button ${i + 1}`)} <span class="plce-badge">${esc(RM_MODES.find(([m]) => m === mode)[1])}</span>${!used.length && !rmOO(x) ? ' <span class="plce-badge bad">nothing in use</span>' : dead ? ' <span class="plce-badge bad">unavailable</span>' : ''}`;
       const acts = `<span class="plce-sumacts">
           <button class="plce-act" data-rmamove="${i}|-1" title="Move up"${i ? '' : ' disabled'}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="plce-act" data-rmamove="${i}|1" title="Move down"${i < arr.length - 1 ? '' : ' disabled'}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
@@ -6713,9 +6734,11 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-row"><label class="lbl">Name</label><input type="text" data-rma="${i}|name" value="${esc(x.name || '')}"></div>
         <div class="plce-row"><label class="lbl">Icon</label><plce-icon-pick data-rmaicon="${i}" value="${esc(x.icon || '')}" placeholder="mdi:lightbulb-outline"></plce-icon-pick></div>
         <div class="plce-chiprow"><span class="plce-chiplbl">Tap mode</span>${RM_MODES.map(([m, n]) => `<button class="plce-pick${m === mode ? ' on' : ''}" data-rmamode="${i}|${m}">${n}</button>`).join('')}</div>
-        <p class="plce-hint">${MODE_HINT[mode]}</p>
+        <p class="plce-hint">${rmOO(x) && mode !== 'popup' ? (mode === 'toggle' ? 'Its on / off state decides: when it\'s on, a press runs Turn off (and its lights and switches go off); otherwise Turn on (its lights on, its scripts, scenes and automations run).'
+          : 'A tap runs Turn off (its lights and switches off); holding runs Turn on (its lights on, its scripts, scenes and automations run).') : MODE_HINT[mode]}</p>
         <div class="plce-row plce-nowrap"><label class="lbl">${mode === 'taphold' ? 'Hold to turn on' : mode === 'popup' ? 'Hold to open' : 'Hold for'}</label><input type="number" min="0" max="10000" step="100" data-rma="${i}|hold_ms" value="${esc(x.hold_ms ?? '')}" placeholder="${def}" style="width:11em"> ms</div>
         ${mode === 'popup' ? `<div class="plce-row plce-nowrap"><label class="lbl">Run buttons: hold</label><input type="number" min="0" max="10000" step="100" data-rma="${i}|run_hold_ms" value="${esc(x.run_hold_ms ?? '')}" placeholder="${RM_RUN_HOLD}" style="width:11em"> ms</div>` : ''}
+        ${this._rmaOOHtml(x, i)}
         <div class="plce-group">Triggers</div>
         ${trows || '<p class="plce-hint">None yet: search below.</p>'}
         <p class="plce-hint">"Use" includes a trigger in this button; it doesn't turn an automation on or off. An automation runs its actions (its conditions are skipped).</p>
@@ -6727,8 +6750,7 @@ class PlexCenterCardEditor extends HTMLElement {
     const ed = this._rmEd(), legacy = !Array.isArray(ed.remote_addl) && arr.length;
     return `<p class="plce-hint">Buttons in the remote's right column. Each one toggles lights and switches, runs scripts, scenes and automations, or opens a popup with both.</p>
       ${legacy ? '<p class="plce-hint">Made from this TV\'s old Lighting and More buttons. Your config changes only when you edit them here.</p>' : ''}
-      <div class="plce-chips"><button class="plce-pick add" data-rmaadd><ha-icon icon="mdi:plus"></ha-icon>Button</button></div>
-      ${rows}<div class="plce-chips">
+      <div class="plce-chips"><button class="plce-pick add" data-rmaadd><ha-icon icon="mdi:plus"></ha-icon>Button</button>
         <button class="plce-pick${this._rmaIO === 'export' ? ' on' : ''}" data-rmaio="export"><ha-icon icon="mdi:export"></ha-icon>Export</button>
         <button class="plce-pick${this._rmaIO === 'import' ? ' on' : ''}" data-rmaio="import"><ha-icon icon="mdi:import"></ha-icon>Import</button></div>
       ${this._rmaIO === 'export' ? `<div class="plce-io"><p class="plce-hint">These ${arr.length} button${arr.length === 1 ? '' : 's'}, to keep as a backup or to import on another TV or dashboard.</p>
@@ -6739,7 +6761,10 @@ class PlexCenterCardEditor extends HTMLElement {
         <input type="file" accept=".json,application/json,text/plain" data-rmafile>
         ${this._rmaImpMsg ? `<p class="plce-hint ${this._rmaImpMsg.bad ? 'plce-err' : ''}">${esc(this._rmaImpMsg.text)}</p>` : ''}
         <div class="plce-chips"><button class="plce-pick" data-rmaimpgo="add"><ha-icon icon="mdi:playlist-plus"></ha-icon>Add to these buttons</button>
-          <button class="plce-chip reset" data-rmaimpgo="replace"><ha-icon icon="mdi:swap-horizontal"></ha-icon>Replace these buttons</button></div></div>` : ''}`;
+          <button class="plce-chip reset" data-rmaimpgo="replace"><ha-icon icon="mdi:swap-horizontal"></ha-icon>Replace these buttons</button></div></div>` : ''}
+      <datalist id="plce-dl-state">${Object.keys(S).filter((e) => RM_STATE_DOMAINS.includes(rmDomain(e))).sort().map((e) => `<option value="${esc(e)}">${esc(S[e].attributes?.friendly_name || '')}</option>`).join('')}</datalist>
+      ${rows}
+`;
   }
   /** Showtime Remote: a full-screen remote for a dark room (opening, buttons, lighting, screen, look, sleep timer). */
   _remoteBody() {
@@ -7468,6 +7493,23 @@ class PlexCenterCardEditor extends HTMLElement {
       setAddl((arr) => { arr[i][f] = v === '' ? undefined : /_ms$/.test(f) ? Math.max(0, Number(v) || 0) : v; clean(arr[i]); });
     }));
     all('plce-icon-pick[data-rmaicon]', (el) => el.addEventListener('value-changed', (e) => setAddl((arr) => { arr[el.dataset.rmaicon].icon = (e.detail?.value || '').trim(); clean(arr[el.dataset.rmaicon]); })));
+    all('[data-rmaooon]', (el) => el.addEventListener('change', () => {
+      const i = Number(el.dataset.rmaooon);
+      setAddl((arr) => { if (el.checked) arr[i].onoff = arr[i].onoff || {}; else delete arr[i].onoff; });
+    }));
+    all('[data-rmaoo]', (el) => el.addEventListener('change', () => {
+      const [i, path] = el.dataset.rmaoo.split('|'), v = el.value.trim(), parts = path.split('.');
+      setAddl((arr) => {
+        const o = (arr[i].onoff = { ...(arr[i].onoff || {}) });
+        const box = parts.length > 1 ? (o[parts[0]] = { ...(o[parts[0]] || {}) }) : o, f = parts[parts.length - 1];
+        if (v === '') delete box[f]; else box[f] = v;
+        if (f === 'entity') {
+          delete box.value;   // another entity: its own values
+          if (parts.length === 1 && v) for (const k of ['on', 'off']) if (!o[k]?.entity) o[k] = { entity: v };   // Turn on / off: the same entity to start with
+        }
+        if (parts.length > 1 && !Object.keys(box).length) delete o[parts[0]];
+      });
+    }));
     all('[data-rmamode]', (b) => b.addEventListener('click', () => { const [i, m] = b.dataset.rmamode.split('|'); setAddl((arr) => { arr[i].mode = m; }); }));
     all('[data-rmause]', (el) => el.addEventListener('change', () => {
       const [i, j] = el.dataset.rmause.split('|').map(Number);
@@ -7720,6 +7762,29 @@ function rmAddlOf(get) {
   out.push(...extra.map((x) => one(x, 'mdi:gesture-tap-button')));
   return out;
 }
+/** A button's on / off state (optional): lit while `entity` is `value` (blank: while it's on); Turn on / Turn off set
+ *  an entity to a value (input_select / select: that option; numbers and text: that value; switches, lights and
+ *  booleans: on or off) or run it (script, scene, automation, button). */
+const RM_SELECTS = ['input_select', 'select'];
+const RM_STATE_DOMAINS = ['input_select', 'select', 'input_boolean', 'input_number', 'number', 'input_text', 'text', 'light', 'switch', 'fan', 'cover',
+  'scene', 'script', 'automation', 'button', 'input_button', 'media_player'];
+function rmOO(x) { const o = x?.onoff; return o && typeof o === 'object' && o.entity ? o : null; }
+function rmOOLit(hass, o) {
+  const st = hass?.states?.[o.entity];
+  if (!st || st.state === 'unavailable') return false;
+  return o.value !== undefined && o.value !== '' ? String(st.state) === String(o.value) : rmIsOn(st);
+}
+/** The call for Turn on / Turn off: { domain, service, data } or null (nothing set). */
+function rmOOCall(t, on) {
+  if (!t?.entity || !/^[a-z_]+\.[a-z0-9_]+$/.test(t.entity)) return null;
+  const d = rmDomain(t.entity), v = t.value ?? '', id = { entity_id: t.entity };
+  if (RM_SELECTS.includes(d)) return v !== '' ? { domain: d, service: 'select_option', data: { ...id, option: String(v) } } : null;
+  if (['input_number', 'number'].includes(d)) return v !== '' && Number.isFinite(Number(v)) ? { domain: d, service: 'set_value', data: { ...id, value: Number(v) } } : null;
+  if (['input_text', 'text'].includes(d)) return { domain: d, service: 'set_value', data: { ...id, value: String(v) } };
+  if (RM_RUN_DOMAINS.includes(d)) return rmEntityCall(t.entity);
+  const want = v === 'on' ? true : v === 'off' ? false : on;
+  return { domain: 'homeassistant', service: want ? 'turn_on' : 'turn_off', data: id };
+}
 /** Imported Additional Buttons, checked: known fields only, entity ids that look like entity ids, holds in range.
  *  Accepts an export ({type, buttons}) or a bare list. Returns { buttons, actions: how many use a custom action }. */
 function rmaClean(raw) {
@@ -7733,6 +7798,13 @@ function rmaClean(raw) {
     b.mode = RM_MODES.some(([m]) => m === o.mode) ? o.mode : 'toggle';
     for (const k of ['hold_ms', 'run_hold_ms']) if (o[k] !== undefined && o[k] !== '' && Number.isFinite(Number(o[k]))) b[k] = Math.max(0, Math.min(10000, Number(o[k])));
     if (typeof o.lit === 'string' && ENT.test(o.lit)) b.lit = o.lit;
+    if (o.onoff && typeof o.onoff === 'object') {
+      const tv = (t) => (t && typeof t === 'object' && typeof t.entity === 'string' && ENT.test(t.entity)
+        ? { entity: t.entity, ...(t.value !== undefined && t.value !== '' ? { value: String(t.value).slice(0, 100) } : {}) } : null);
+      const oo = tv(o.onoff) || {};
+      for (const k of ['on', 'off']) { const v = tv(o.onoff[k]); if (v) oo[k] = v; }
+      b.onoff = oo;
+    }
     b.triggers = (Array.isArray(o.triggers) ? o.triggers : []).filter((t) => t && typeof t === 'object').slice(0, 50).map((t) => {
       const r = {};
       if (typeof t.entity === 'string' && ENT.test(t.entity)) r.entity = t.entity;
@@ -7997,12 +8069,14 @@ Object.assign(PlexCenterCard.prototype, {
       const used = trig.filter((t) => !t.off), ok = used.filter((t) => !rmDead(this._hass, t));
       const runs = ok.filter(rmIsRun), sw = ok.filter((t) => !rmIsRun(t));
       const mode = RM_MODES.some(([m]) => m === x.mode) ? x.mode : 'toggle';
-      const def = mode === 'popup' ? 0 : runs.length ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;   // opening a popup changes nothing: a tap
+      const def = mode === 'popup' ? 0 : runs.length || (rmOO(x) && [rmOO(x).on, rmOO(x).off].some((t) => t?.entity && RM_RUN_DOMAINS.includes(rmDomain(t.entity)))) ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;   // opening a popup changes nothing: a tap
       let hold = x.hold_ms !== undefined && x.hold_ms !== '' ? Math.max(0, Number(x.hold_ms) || 0) : def;
       if (mode === 'taphold' && hold < 300) hold = 1000;   // the hold is what turns it on
       const runHold = x.run_hold_ms !== undefined && x.run_hold_ms !== '' ? Math.max(0, Number(x.run_hold_ms) || 0) : RM_RUN_HOLD;
-      return { ...x, i, mode, trig, used, runs, sw, hold, runHold, swOn: sw.some((t) => rmIsOn(S[t.entity])),
-        on: sw.some((t) => rmIsOn(S[t.entity])) || (!!x.lit && rmIsOn(S[x.lit])), warn: used.some((t) => rmDead(this._hass, t)) };
+      const oo = rmOO(x), ooOn = oo ? rmOOLit(this._hass, oo) : false;
+      const ooDead = !!oo && [oo, oo.on, oo.off].some((t) => t?.entity && rmDead(this._hass, t));
+      return { ...x, i, mode, trig, used, runs, sw, hold, runHold, oo, swOn: oo ? ooOn : sw.some((t) => rmIsOn(S[t.entity])),
+        on: oo ? ooOn : sw.some((t) => rmIsOn(S[t.entity])) || (!!x.lit && rmIsOn(S[x.lit])), warn: used.some((t) => rmDead(this._hass, t)) || ooDead };
     });
   },
   _openRemote() {
@@ -8059,6 +8133,10 @@ Object.assign(PlexCenterCard.prototype, {
       return `<button class="plc-rm-btn${dead ? ' dead' : ''}" data-rmrun="${x.i}|${j}"${dead ? ' disabled' : ` data-rmhold="${x.runHold}"`} data-rmlabel="${esc(name)}">
         <span class="top"><ha-icon icon="${esc(RM_DOM_ICON[rmDomain(t.entity)] || 'mdi:play')}"></ha-icon></span><span class="sub">${esc(name)}</span></button>`;
     }).join('')}</div>` : '';
+    if (!sws.length && x.oo) {
+      return `${runHtml}<div class="plc-rm-lights"><div class="plc-rm-lrow"><button class="plc-rm-btn${x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|on"><span class="lbl">On</span></button>
+        <button class="plc-rm-btn${!x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|off"><span class="lbl">Off</span></button></div></div>`;
+    }
     if (!sws.length) return runHtml || '<p class="plc-rm-empty">Nothing in use: pick its triggers in the card editor (Showtime Remote → Additional Buttons).</p>';
     const lights = x.sw.filter((t) => rmDomain(t.entity) === 'light').map((t) => S[t.entity]).filter(Boolean);
     const caps = lights.map(rmLightCaps), ref = lights.find((l) => rmIsOn(l)) || lights[0], a = ref?.attributes || {};
@@ -8067,7 +8145,7 @@ Object.assign(PlexCenterCard.prototype, {
       <input type="range" min="${min}" max="${max}" step="${step}" value="${Math.round(Math.max(min, Math.min(max, v)))}" data-rmlrange="${x.i}|${k}"></label>`;
     return `${runHtml}<div class="plc-rm-lights">
       <div class="plc-rm-lrow"><button class="plc-rm-btn${x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|on"><span class="lbl">On</span></button>
-        <button class="plc-rm-btn${x.sw.length && !x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|off"><span class="lbl">Off</span></button></div>
+        <button class="plc-rm-btn${(x.sw.length || x.oo) && !x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|off"><span class="lbl">Off</span></button></div>
       ${caps.some((c) => c.bri) ? range('bri', 'Brightness', 1, 100, a.brightness ? (a.brightness / 255) * 100 : 100) : ''}
       ${caps.some((c) => c.ct) ? range('ct', 'Warm – cool', kmin, kmax, Number(a.color_temp_kelvin) || (kmin + kmax) / 2, 50) : ''}
       ${caps.some((c) => c.col) ? range('hue', 'Color', 0, 360, a.hs_color?.[0] ?? 30) : ''}
@@ -8081,7 +8159,7 @@ Object.assign(PlexCenterCard.prototype, {
     const addl = this._rmAddl(), S0 = this._hass.states;
     const litSig = addl.map((x) => [x.on, x.warn, x.hold, x.name, x.icon, x.mode]);
     const popX = String(this._rmPop || '').startsWith('addl:') ? addl[Number(this._rmPop.slice(5))] : null;
-    const popSig = popX ? popX.trig.map((t) => { const st = S0[t.entity]; return [t.entity, t.off, st?.state, st?.attributes?.brightness, st?.attributes?.color_temp_kelvin, st?.attributes?.hs_color]; }) : null;
+    const popSig = popX ? [popX.oo && S0[popX.oo.entity]?.state, ...popX.trig].map((t) => { if (!t || typeof t !== 'object') return t; const st = S0[t.entity]; return [t.entity, t.off, st?.state, st?.attributes?.brightness, st?.attributes?.color_temp_kelvin, st?.attributes?.hs_color]; }) : null;
     const demosOn = !!(this._dm?.tv === tv?.id && this._dm?.settings?.enabled);
     const pw = this._rmPower(), pwPos = cfg(this._c, 'remote_power');
     const sig = JSON.stringify([pw && pwPos, pw?.label, pw?.sub, demosOn, demosOn && this._v.rmDemos, live, playing, np?.title, np?.sub, litSig, popSig, this._rmPop, this._sleep?.[tv?.id], cfg(this._c, 'remote_font'), JSON.stringify(this._c.remote_buttons || {}), addl.length, tv?.id]);
@@ -8235,24 +8313,34 @@ Object.assign(PlexCenterCard.prototype, {
     const x = this._rmAddl()[i];
     if (!x) return;
     if (x.mode === 'popup') { this._rmPop = this._rmPop === `addl:${i}` ? null : `addl:${i}`; this._rmPaintPop(); return; }
-    if (!x.used.length) { this._toast(`${x.name || 'This button'} has nothing to run yet (card editor → Showtime Remote → Additional Buttons)`); return; }
-    if (!x.runs.length && !x.sw.length) { this._toast(`${x.name || 'This button'}: what it uses is unavailable`); return; }
-    const ids = x.sw.map((t) => t.entity);
-    const turn = (on) => (ids.length ? this._rmCall('homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: ids }) : null);
-    const runAll = () => Promise.all(x.runs.map((t) => this._rmRun({ ...t, name: x.name })));
+    const ooOn = x.oo && rmOOCall(x.oo.on, true), ooOff = x.oo && rmOOCall(x.oo.off, false);
+    if (!x.used.length && !ooOn && !ooOff) { this._toast(`${x.name || 'This button'} has nothing to run yet (card editor → Showtime Remote → Additional Buttons)`); return; }
+    if (!x.runs.length && !x.sw.length && !ooOn && !ooOff) { this._toast(`${x.name || 'This button'}: what it uses is unavailable`); return; }
+    const goOn = () => this._rmTurn(x, true), goOff = () => this._rmTurn(x, false);
+    const offAny = x.sw.length || ooOff;
     if (x.mode === 'taphold') {
-      if (how === 'on') { await turn(true); await runAll(); } else if (ids.length) await turn(false);
+      if (how === 'on') await goOn(); else if (offAny) await goOff();
       else this._toast(`Hold ${x.name || 'it'} for ${Math.round(x.hold / 100) / 10} s to run it`);
       return;
     }
-    if (ids.length && x.swOn) { await turn(false); return; }
-    await turn(true); await runAll();
+    if (offAny && x.swOn) { await goOff(); return; }
+    await goOn();
+  },
+  /** On: its lights and switches on, its scripts / scenes / automations run, and its on / off state's Turn on.
+   *  Off: its lights and switches off and its Turn off. */
+  async _rmTurn(x, on) {
+    const ids = x.sw.map((t) => t.entity), jobs = [];
+    if (ids.length) jobs.push(this._rmCall('homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: ids }));
+    if (on) jobs.push(...x.runs.map((t) => this._rmRun({ ...t, name: x.name })));
+    const c = x.oo && rmOOCall(on ? x.oo.on : x.oo.off, on);
+    if (c) jobs.push(this._rmCall(c.domain, c.service, c.data));
+    await Promise.all(jobs);
   },
   /** The popup's On / Off and its sliders (applied when you let go): to every light that supports it, in its range. */
   async _rmLightSet(i, k, v) {
     const x = this._rmAddl()[i];
     if (!x) return;
-    if (k === 'on' || k === 'off') { if (x.sw.length) await this._rmCall('homeassistant', k === 'on' ? 'turn_on' : 'turn_off', { entity_id: x.sw.map((t) => t.entity) }); return; }
+    if (k === 'on' || k === 'off') { await this._rmTurn(x, k === 'on'); return; }
     const ls = x.sw.filter((t) => rmDomain(t.entity) === 'light').map((t) => this._hass.states[t.entity]).filter(Boolean);
     const with_ = (f) => ls.filter((st) => f(rmLightCaps(st))).map((st) => st.entity_id);
     if (k === 'bri') { const ids = with_((c) => c.bri); if (ids.length) await this._rmCall('light', 'turn_on', { entity_id: ids, brightness_pct: Math.round(v) }); }
@@ -8306,7 +8394,7 @@ Object.assign(PlexCenterCard.prototype, {
   },
 });
 
-PlexCenterCard._test = { openDemoBuilder, markerSkip, rowShares, homeRows, rowFit, rowMaster, packRows, rmEntityCall, RM_SLOTS, lookDefault, SHOTS, appLogo, fieldLayout, fieldLines, rowVals, boxMask, fanShade, lookFor, LOOK_BASE, layoutItems, layoutKeyFor, flatPageStyle, presetLook, exportPageStyle, importPageStyle, pageLook, pageButtonsHtml, PAGE_PRESETS, PAGE_GROUPS, effectiveConfig, migratePhone, SCREENS, screenOf, secType, upcomingSensors, secStyle, plexAsUmc, headerLayout, DEFAULT_HEADER, normalizeConfig, cardVars, haCardStyle, homeOrder, homeSections, isRealPlayback, livePosition, fmtTime, nowPlaying, deepLinkKey, umcItems, umcLines,
+PlexCenterCard._test = { openDemoBuilder, rmaClean, markerSkip, rowShares, homeRows, rowFit, rowMaster, packRows, rmEntityCall, RM_SLOTS, lookDefault, SHOTS, appLogo, fieldLayout, fieldLines, rowVals, boxMask, fanShade, lookFor, LOOK_BASE, layoutItems, layoutKeyFor, flatPageStyle, presetLook, exportPageStyle, importPageStyle, pageLook, pageButtonsHtml, PAGE_PRESETS, PAGE_GROUPS, effectiveConfig, migratePhone, SCREENS, screenOf, secType, upcomingSensors, secStyle, plexAsUmc, headerLayout, DEFAULT_HEADER, normalizeConfig, cardVars, haCardStyle, homeOrder, homeSections, isRealPlayback, livePosition, fmtTime, nowPlaying, deepLinkKey, umcItems, umcLines,
   formatDate, colorMode, CARD_CSS, CACHE, VIEW };
 
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.29.179
+
+- **Additional Buttons: an on / off state per button.** "On when" picks an entity and the value that means on (a dropdown's option, or blank for its normal on); the button is lit while it matches. "Turn on" and "Turn off" each set an entity to a value (a dropdown's option, a number or text, on / off) or run it (a script or scene), so one dropdown can do both (one option for on, another for off) and other setups can use separate scenes. Toggle runs Turn off when it's on and Turn on when it's not; Tap off, hold on runs them on a tap and a hold; Open popup gets On / Off for it. A button that runs a script or scene this way needs the 3 s hold by default. Kept by Export / Import.
+- **Export and Import** sit beside "+ Button" at the top of the list.
+
 ## v2026.11.29.178
 
 - **Showtime Remote: an Open popup button opens on a tap.** It used the remote's hold time, so a tap only said "Hold … for 2 s". Opening a popup changes nothing; its Run buttons still need their 3 s hold.
