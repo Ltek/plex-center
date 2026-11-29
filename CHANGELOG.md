@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.11.29.183
+
+Needs a Home Assistant restart (the integration changed).
+
+- **`plex_center.play` with `start_room: false` plays on the TV only**: it now also leaves the TV's own Room power / Room status entity alone (before, it skipped only an Easy AV Control room). Meant for tests.
+
 ## v2026.11.29.182
 
 - **Auto Rotate Scroll no longer bounces when almost everything fits.** With two items and a sliver of one cut off (Next Episode), the row scrolled back and forth over the sliver. When less than half an item is hidden, the items now share the space exactly and the row stays still; a row with a whole item or more hidden scrolls as before.

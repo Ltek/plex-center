@@ -754,3 +754,14 @@ def test_sleep_timer_run_only_takes_button_services():
     assert ok["run"][0]["domain"] == "scene"
     with pytest.raises(vol.Invalid):
         SLEEP_SCHEMA({"tv": "T", "run": [{"domain": "homeassistant", "service": "stop"}]})
+
+
+async def test_start_room_off_leaves_the_rooms_own_power_alone(hass, calls):
+    _pip(hass)
+    hass.states.async_set("switch.theater_power", "off")
+    tv = {"name": "Theater", "pipup": "media_player.pip", "power_entity": "switch.theater_power"}
+    with patch("custom_components.plex_center.play.ensure_ready", AsyncMock()) as ready:
+        await play.start(hass, tv, MOVIE, start_room=False)
+        assert not ready.called, "start_room off: the room's power entity is left alone"
+        await play.start(hass, tv, MOVIE)
+        assert ready.called, "default: the room first"

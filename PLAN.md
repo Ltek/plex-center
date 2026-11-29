@@ -137,10 +137,11 @@ Next build:
 - **Restart warning:** the card says "Restart Home Assistant" when the integration's version is older than the card's.
 
 To decide / check with the user:
-- `start_room: false` could also skip a TV's own Room power / Room status entity (today it only skips Easy AV Control).
+- ~~`start_room: false` also skips a TV's own Room power / Room status entity~~ (done in .183, for tests).
 - Resume at 5:00 went back to the menu and stopped: needs Plex Center's log from that run (11-28 18:09–18:11).
 - No exact seek found: key seeks land 20–175 s off, the Plex player's seek does nothing, D-pad hold is coarse
-  (2 s = −175 s). Waiting on the D-pad single-tap result, then Resume at.
+  (2 s = −175 s). D-pad scrubbing works best so far (user, 11-29): the seek test card (`card-tv-seek.yaml`) has the
+  D-pad calibration rows (taps and 1 / 2 / 4 s holds, both ways); then build a seek from a hold plus taps, and Resume at.
 - Not yet tried on the TVs: the Subtitles and Info keys in the Plex app; Sleep's triggers when a real timer ends;
   the Living Room (TCL) wake / sleep / screensaver tests; the remaining Not tested cells in the PiPup summary.
 - Send `test-tv/reference/pipup-author-summary.md` to the PiPup author (seek and playback state without a media

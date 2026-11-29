@@ -169,7 +169,7 @@
         },
         "start_room": {
           "name": "Turn the room on",
-          "description": "Easy AV Control: turn the TV's room on first and play once it's on (default on)."
+          "description": "Turn the TV's room on first (its Easy AV Control room, or its own Room power entity) and play once it's on (default on). Off: only the TV (for tests)."
         },
         "offset": {
           "name": "Start at",

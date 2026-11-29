@@ -230,6 +230,7 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
     """Start an item on a TV. mode: play (Watch / Resume) | restart (Start over). Returns the route used.
     With an Easy AV Control room (and no room hook of its own), the room is turned on first: `activity` picks which
     (else the only / default one that uses the TV); start_room=False skips it.
+    start_room=False also leaves the TV's own Room power / Room status entity alone (for tests: only the TV plays).
     back_first=False (Demos): open the title over what's on screen (a paused clip's last frame stays until the next
     one starts), without pressing Back first; Back only when that doesn't work."""
     link = item.get("link")
@@ -251,9 +252,11 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
     _BUSY.add(key)
     steps = Steps(tv, f"{item.get('title') or item.get('key')} ({mode}, route {route})")
     try:
-        if tv.get(TV_POWER) or tv.get(TV_STATUS):
+        if (tv.get(TV_POWER) or tv.get(TV_STATUS)) and start_room:
             await ensure_ready(hass, tv)   # a room (theater) first: its power entity, then wait for its status
             steps.mark("room ready")
+        elif tv.get(TV_POWER) or tv.get(TV_STATUS):
+            steps.mark("room left as it is (start_room off)")
         if route == "plex":
             payload = {"plex_key": int(item["key"]), **({"username": tv[TV_USER]} if tv.get(TV_USER) else {}),
                        **({"offset": 0} if mode == "restart" else {"resume": True})}
