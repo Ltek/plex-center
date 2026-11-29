@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.29.179
+// Version: v2026.11.29.180
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.29.179';
+const BUILD_NUMBER = 'v2026.11.29.180';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -5489,13 +5489,17 @@ const EDITOR_CSS = `
 .plce-trig, .plce-trigrow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; min-width: 0; }
 .plce-trig { background: rgba(127,127,127,.1); margin: 4px 0; }
 .plce-trig.off { opacity: .55; }
-.plce-trig .n, .plce-trigrow .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plce-trig .n, .plce-trigrow .n { color: var(--primary-text-color); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plce-trig .id, .plce-trigrow .id { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plce-trig .plce-check { margin: 0; }
 .plce-io { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
 .plce-io textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; padding: 8px; border-radius: 8px;
   border: 1px solid var(--divider-color, #444); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); resize: vertical; }
 .plce-err { color: var(--error-color, #db4437); }
+.plce-role { flex: 0 0 auto; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--divider-color, #444); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font: inherit; font-size: 12px; }
+.plce-trigvals { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: -2px 0 6px 36px; font-size: 13px; color: var(--secondary-text-color); }
+.plce-trigval { display: inline-flex; align-items: center; gap: 6px; }
+.plce-trigval select, .plce-trigval input { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--divider-color, #444); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font: inherit; font-size: 13px; }
 .plce-trigadd { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .plce-trigadd input[type=search] { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color, #444); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font: inherit; }
 .plce-trigres { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
@@ -6677,7 +6681,7 @@ class PlexCenterCardEditor extends HTMLElement {
     const q = String(this._rmaQ?.[i] || '').trim().toLowerCase(), f = this._rmaF?.[i] || [];
     if (!q && !f.length) return '<p class="plce-hint">Type to search, or pick a type.</p>';
     const S = this._hass?.states || {}, have = new Set((this._rmaList()[i]?.triggers || []).map((t) => t.entity));
-    const doms = f.length ? f : RM_TRIG_FILTERS.map(([d]) => d);
+    const doms = (f.length ? RM_TRIG_FILTERS.filter(([k]) => f.includes(k)) : RM_TRIG_FILTERS).flatMap(([, , d]) => d);
     const hits = Object.keys(S).filter((e) => doms.includes(rmDomain(e)) && !have.has(e))
       .map((e) => [e, S[e].attributes?.friendly_name || e]).filter(([e, n]) => !q || e.toLowerCase().includes(q) || String(n).toLowerCase().includes(q))
       .sort((a, b) => String(a[1]).localeCompare(String(b[1]))).slice(0, 30);
@@ -6685,46 +6689,35 @@ class PlexCenterCardEditor extends HTMLElement {
       <span class="n">${esc(n)}</span><span class="id">${esc(e)}</span>${this._rmaNeeds(e) ? '<span class="plce-badge bad">needs fields</span>' : ''}<ha-icon class="add" icon="mdi:plus"></ha-icon></button>`).join('')
       || '<p class="plce-hint">Nothing matches.</p>';
   }
-  /** One "set to" row: an entity, then its value (a select's options; on / off for switches; nothing for scripts). */
-  _rmaOOPick(i, path, t, label, hint) {
-    const S = this._hass?.states || {}, e = t?.entity || '', d = rmDomain(e), st = S[e];
-    const opts = RM_SELECTS.includes(d) ? (st?.attributes?.options || []) : null;
-    const val = t?.value ?? '';
-    const valHtml = !e || RM_RUN_DOMAINS.includes(d) ? '' : opts
-      ? `<select data-rmaoo="${i}|${path}value"><option value="">${path ? 'choose…' : 'any on state'}</option>${opts.map((o) => `<option value="${esc(o)}"${String(o) === String(val) ? ' selected' : ''}>${esc(o)}</option>`).join('')}${val && !opts.includes(val) ? `<option value="${esc(val)}" selected>${esc(val)} (not an option now)</option>` : ''}</select>`
-      : ['input_number', 'number', 'input_text', 'text'].includes(d) || !path
-        ? `<input type="text" data-rmaoo="${i}|${path}value" value="${esc(val)}" placeholder="${path ? 'value' : 'on'}" style="width:9em">`
-        : `<select data-rmaoo="${i}|${path}value"><option value=""${val === '' ? ' selected' : ''}>${path === 'on.' ? 'on' : 'off'} (default)</option><option value="on"${val === 'on' ? ' selected' : ''}>on</option><option value="off"${val === 'off' ? ' selected' : ''}>off</option></select>`;
-    return `<div class="plce-row"><label class="lbl">${label}</label><input type="text" list="plce-dl-state" data-rmaoo="${i}|${path}entity" value="${esc(e)}" placeholder="${esc(hint)}">
-      ${valHtml}${e && !st ? '<span class="plce-badge bad">not found</span>' : ''}</div>`;
-  }
-  _rmaOOHtml(x, i) {
-    const o = x.onoff && typeof x.onoff === 'object' ? x.onoff : null;
-    return `<label class="plce-check"><input type="checkbox" data-rmaooon="${i}"${o ? ' checked' : ''}>On / off state</label>
-      ${o ? `<p class="plce-hint">For a scene that's an option of a dropdown (or any entity with its own on and off): the button is lit while it's on; Turn off runs when it's on, Turn on when it's not.</p>
-        ${this._rmaOOPick(i, '', o, 'On when', 'input_select.…, switch.…')}
-        ${this._rmaOOPick(i, 'on.', o.on, 'Turn on', 'the same entity, or a script / scene')}
-        ${this._rmaOOPick(i, 'off.', o.off, 'Turn off', 'the same entity, or a script / scene')}` : ''}`;
-  }
   _rmAddlBody() {
     const arr = this._rmaList(), S = this._hass?.states || {}, defHold = Number(this._c('remote_hold_ms'));
-    const MODE_HINT = { popup: 'Opens a popup: a Run button for each script, scene and automation, and one set of controls for all its lights and switches.',
-      toggle: 'If any of its lights or switches is on, all go off; otherwise they go on and its scripts, scenes and automations run.',
-      taphold: 'A tap turns its lights and switches off; holding turns them on and runs its scripts, scenes and automations.' };
+    const MODE_HINT = { popup: 'Opens a popup: a Run button for each script, scene and automation, On / Off, and one set of controls for all its lights.',
+      toggle: 'When it\'s on (lit), a press runs everything for Off; otherwise everything for On.',
+      taphold: 'A tap runs everything for Off; holding runs everything for On.' };
     const rows = arr.map((x, i) => {
       const trig = Array.isArray(x.triggers) ? x.triggers : [], mode = RM_MODES.some(([m]) => m === x.mode) ? x.mode : 'toggle';
       const used = trig.filter((t) => !t.off), runs = used.some(rmIsRun), dead = used.some((t) => rmDead(this._hass, t));
       const def = mode === 'popup' ? '0 (a tap)' : runs ? `${RM_RUN_HOLD} (it runs scripts)` : mode === 'taphold' ? '1000' : `${defHold} (the remote's)`;
       const trows = trig.map((t, j) => {
-        const e = t.entity || '', st = S[e], n = st?.attributes?.friendly_name || e || t.action;
+        const e = t.entity || '', st = S[e], n = st?.attributes?.friendly_name || e || t.action, kind = rmKind(t), role = rmRole(t);
         const badge = !e ? '<span class="plce-badge">action</span>' : !st ? '<span class="plce-badge bad">not found</span>' : st.state === 'unavailable' ? '<span class="plce-badge bad">unavailable</span>'
           : this._rmaNeeds(e) ? '<span class="plce-badge bad">needs fields</span>' : '';
+        const roles = RM_ROLES[kind];
+        const roleSel = roles.length > 1 ? `<select class="plce-role" data-rmarole="${i}|${j}" title="What it does">${roles.map(([v, l]) => `<option value="${v}"${v === role ? ' selected' : ''}>${l}</option>`).join('')}</select>`
+          : `<span class="plce-badge">${roles[0][1]}</span>`;
+        const opts = kind === 'select' ? (st?.attributes?.options || []) : [];
+        const optSel = (f, label, none) => `<label class="plce-trigval">${label}<select data-rmatval="${i}|${j}|${f}"><option value="">${none}</option>
+          ${opts.map((o) => `<option value="${esc(o)}"${String(o) === String(t[f] ?? '') ? ' selected' : ''}>${esc(o)}</option>`).join('')}
+          ${t[f] && !opts.includes(t[f]) ? `<option value="${esc(t[f])}" selected>${esc(t[f])} (not an option now)</option>` : ''}</select></label>`;
+        const vals = kind === 'select' ? `<div class="plce-trigvals">${optSel('on_value', role === 'state' ? 'On when' : 'On', 'choose…')}${role === 'state' ? '' : optSel('off_value', 'Off', 'leave it (no Off)')}</div>`
+          : kind === 'other' ? `<div class="plce-trigvals"><label class="plce-trigval">On when it's<input type="text" data-rmatval="${i}|${j}|on_value" value="${esc(t.on_value ?? '')}" placeholder="on, open, playing" style="width:10em"></label></div>` : '';
         return `<div class="plce-trig${t.off ? ' off' : ''}"><label class="plce-check"><input type="checkbox" data-rmause="${i}|${j}"${t.off ? '' : ' checked'}>Use</label>
-          <ha-icon icon="${RM_DOM_ICON[rmDomain(e)] || 'mdi:play'}"></ha-icon><span class="n">${esc(n)}</span><span class="id">${esc(e)}</span>${badge}
-          <button class="plce-reset" data-rmatdel="${i}|${j}" title="Remove"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
+          <ha-icon icon="${RM_DOM_ICON[rmDomain(e)] || 'mdi:play'}"></ha-icon><span class="n">${esc(n)}</span><span class="id">${esc(e)}</span>${badge}${roleSel}
+          <button class="plce-reset" data-rmatdel="${i}|${j}" title="Remove"><ha-icon icon="mdi:close"></ha-icon></button></div>${vals}`;
       }).join('');
+      const noState = used.length && !used.some((t) => rmKind(t) !== 'run');
       const f = this._rmaF?.[i] || [];
-      const title = `${esc(x.name || `Button ${i + 1}`)} <span class="plce-badge">${esc(RM_MODES.find(([m]) => m === mode)[1])}</span>${!used.length && !rmOO(x) ? ' <span class="plce-badge bad">nothing in use</span>' : dead ? ' <span class="plce-badge bad">unavailable</span>' : ''}`;
+      const title = `${esc(x.name || `Button ${i + 1}`)} <span class="plce-badge">${esc(RM_MODES.find(([m]) => m === mode)[1])}</span>${!used.length ? ' <span class="plce-badge bad">nothing in use</span>' : dead ? ' <span class="plce-badge bad">unavailable</span>' : ''}`;
       const acts = `<span class="plce-sumacts">
           <button class="plce-act" data-rmamove="${i}|-1" title="Move up"${i ? '' : ' disabled'}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="plce-act" data-rmamove="${i}|1" title="Move down"${i < arr.length - 1 ? '' : ' disabled'}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
@@ -6734,16 +6727,15 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-row"><label class="lbl">Name</label><input type="text" data-rma="${i}|name" value="${esc(x.name || '')}"></div>
         <div class="plce-row"><label class="lbl">Icon</label><plce-icon-pick data-rmaicon="${i}" value="${esc(x.icon || '')}" placeholder="mdi:lightbulb-outline"></plce-icon-pick></div>
         <div class="plce-chiprow"><span class="plce-chiplbl">Tap mode</span>${RM_MODES.map(([m, n]) => `<button class="plce-pick${m === mode ? ' on' : ''}" data-rmamode="${i}|${m}">${n}</button>`).join('')}</div>
-        <p class="plce-hint">${rmOO(x) && mode !== 'popup' ? (mode === 'toggle' ? 'Its on / off state decides: when it\'s on, a press runs Turn off (and its lights and switches go off); otherwise Turn on (its lights on, its scripts, scenes and automations run).'
-          : 'A tap runs Turn off (its lights and switches off); holding runs Turn on (its lights on, its scripts, scenes and automations run).') : MODE_HINT[mode]}</p>
+        <p class="plce-hint">${MODE_HINT[mode]}</p>
         <div class="plce-row plce-nowrap"><label class="lbl">${mode === 'taphold' ? 'Hold to turn on' : mode === 'popup' ? 'Hold to open' : 'Hold for'}</label><input type="number" min="0" max="10000" step="100" data-rma="${i}|hold_ms" value="${esc(x.hold_ms ?? '')}" placeholder="${def}" style="width:11em"> ms</div>
         ${mode === 'popup' ? `<div class="plce-row plce-nowrap"><label class="lbl">Run buttons: hold</label><input type="number" min="0" max="10000" step="100" data-rma="${i}|run_hold_ms" value="${esc(x.run_hold_ms ?? '')}" placeholder="${RM_RUN_HOLD}" style="width:11em"> ms</div>` : ''}
-        ${this._rmaOOHtml(x, i)}
         <div class="plce-group">Triggers</div>
         ${trows || '<p class="plce-hint">None yet: search below.</p>'}
-        <p class="plce-hint">"Use" includes a trigger in this button; it doesn't turn an automation on or off. An automation runs its actions (its conditions are skipped).</p>
-        <div class="plce-trigadd"><input type="search" data-rmaq="${i}" value="${esc(this._rmaQ?.[i] || '')}" placeholder="Search scripts, automations, scenes, lights, switches">
-          <div class="plce-chiprow">${RM_TRIG_FILTERS.map(([d, n]) => `<button class="plce-pick${f.includes(d) ? ' on' : ''}" data-rmaf="${i}|${d}"><ha-icon icon="${RM_DOM_ICON[d]}"></ha-icon>${n}</button>`).join('')}</div>
+        ${noState ? '<p class="plce-hint">No trigger has a state: the button stays dim, and Toggle always runs On. Add a light, switch, dropdown or Other entity (State only) to show it.</p>' : ''}
+        <p class="plce-hint">"Use" includes a trigger in this button; it doesn't turn an automation on or off. An automation runs its actions (its conditions are skipped). On / Off: when it runs or what it does; State only: never changed, only shows whether the button is on.</p>
+        <div class="plce-trigadd"><input type="search" data-rmaq="${i}" value="${esc(this._rmaQ?.[i] || '')}" placeholder="Search scripts, automations, scenes, lights, switches, dropdowns">
+          <div class="plce-chiprow">${RM_TRIG_FILTERS.map(([k, n, d]) => `<button class="plce-pick${f.includes(k) ? ' on' : ''}" data-rmaf="${i}|${k}"><ha-icon icon="${RM_DOM_ICON[d[0]] || 'mdi:shape-outline'}"></ha-icon>${n}</button>`).join('')}</div>
           <div class="plce-trigres" data-rmares="${i}">${this._rmaResults(i)}</div></div>
 `);
     }).join('');
@@ -6762,7 +6754,6 @@ class PlexCenterCardEditor extends HTMLElement {
         ${this._rmaImpMsg ? `<p class="plce-hint ${this._rmaImpMsg.bad ? 'plce-err' : ''}">${esc(this._rmaImpMsg.text)}</p>` : ''}
         <div class="plce-chips"><button class="plce-pick" data-rmaimpgo="add"><ha-icon icon="mdi:playlist-plus"></ha-icon>Add to these buttons</button>
           <button class="plce-chip reset" data-rmaimpgo="replace"><ha-icon icon="mdi:swap-horizontal"></ha-icon>Replace these buttons</button></div></div>` : ''}
-      <datalist id="plce-dl-state">${Object.keys(S).filter((e) => RM_STATE_DOMAINS.includes(rmDomain(e))).sort().map((e) => `<option value="${esc(e)}">${esc(S[e].attributes?.friendly_name || '')}</option>`).join('')}</datalist>
       ${rows}
 `;
   }
@@ -7493,27 +7484,18 @@ class PlexCenterCardEditor extends HTMLElement {
       setAddl((arr) => { arr[i][f] = v === '' ? undefined : /_ms$/.test(f) ? Math.max(0, Number(v) || 0) : v; clean(arr[i]); });
     }));
     all('plce-icon-pick[data-rmaicon]', (el) => el.addEventListener('value-changed', (e) => setAddl((arr) => { arr[el.dataset.rmaicon].icon = (e.detail?.value || '').trim(); clean(arr[el.dataset.rmaicon]); })));
-    all('[data-rmaooon]', (el) => el.addEventListener('change', () => {
-      const i = Number(el.dataset.rmaooon);
-      setAddl((arr) => { if (el.checked) arr[i].onoff = arr[i].onoff || {}; else delete arr[i].onoff; });
-    }));
-    all('[data-rmaoo]', (el) => el.addEventListener('change', () => {
-      const [i, path] = el.dataset.rmaoo.split('|'), v = el.value.trim(), parts = path.split('.');
-      setAddl((arr) => {
-        const o = (arr[i].onoff = { ...(arr[i].onoff || {}) });
-        const box = parts.length > 1 ? (o[parts[0]] = { ...(o[parts[0]] || {}) }) : o, f = parts[parts.length - 1];
-        if (v === '') delete box[f]; else box[f] = v;
-        if (f === 'entity') {
-          delete box.value;   // another entity: its own values
-          if (parts.length === 1 && v) for (const k of ['on', 'off']) if (!o[k]?.entity) o[k] = { entity: v };   // Turn on / off: the same entity to start with
-        }
-        if (parts.length > 1 && !Object.keys(box).length) delete o[parts[0]];
-      });
-    }));
     all('[data-rmamode]', (b) => b.addEventListener('click', () => { const [i, m] = b.dataset.rmamode.split('|'); setAddl((arr) => { arr[i].mode = m; }); }));
     all('[data-rmause]', (el) => el.addEventListener('change', () => {
       const [i, j] = el.dataset.rmause.split('|').map(Number);
       setAddl((arr) => { const t = arr[i].triggers[j]; if (el.checked) delete t.off; else t.off = true; });
+    }));
+    all('[data-rmarole]', (el) => el.addEventListener('change', () => {
+      const [i, j] = el.dataset.rmarole.split('|').map(Number);
+      setAddl((arr) => { const t = arr[i].triggers[j]; if (el.value) t.role = el.value; else delete t.role; });
+    }));
+    all('[data-rmatval]', (el) => el.addEventListener('change', () => {
+      const [i, j, f] = el.dataset.rmatval.split('|'), v = el.value.trim();
+      setAddl((arr) => { const t = arr[i].triggers[j]; if (v) t[f] = v; else delete t[f]; });
     }));
     all('[data-rmatdel]', (b) => b.addEventListener('click', () => { const [i, j] = b.dataset.rmatdel.split('|').map(Number); setAddl((arr) => { arr[i].triggers.splice(j, 1); }); }));
     const wirePicks = (root) => root.querySelectorAll('[data-rmapick]').forEach((b) => b.addEventListener('click', () => {
@@ -7733,10 +7715,54 @@ const ROW_TEXT_KEYS = ['title_text', 'line1_text', 'line2_text', 'line3_text', '
 const RM_PER_TV = ['remote_buttons', 'remote_addl', 'remote_lights', 'remote_extra', 'remote_lights_popup'];
 /** Additional Buttons (the right column). A trigger is run (script, scene, automation, button) or turned on / off. */
 const RM_RUN_DOMAINS = ['script', 'scene', 'automation', 'button', 'input_button'];
-const RM_TRIG_FILTERS = [['script', 'Script'], ['automation', 'Automation'], ['scene', 'Scene'], ['light', 'Light'], ['switch', 'Switch']];
+const RM_SELECTS = ['input_select', 'select'];
+const RM_TOGGLES = ['light', 'switch', 'input_boolean', 'fan', 'cover'];
+/** The trigger search's type chips: [key, label, domains]. "Other": entities to show a state only (sensors, players). */
+const RM_TRIG_FILTERS = [['script', 'Script', ['script']], ['automation', 'Automation', ['automation']], ['scene', 'Scene', ['scene']], ['light', 'Light', ['light']],
+  ['switch', 'Switch', ['switch', 'input_boolean', 'fan', 'cover']], ['dropdown', 'Dropdown', RM_SELECTS],
+  ['other', 'Other', ['binary_sensor', 'sensor', 'media_player', 'device_tracker', 'person', 'climate', 'lock', 'input_number', 'number']]];
 const RM_DOM_ICON = { script: 'mdi:script-text-outline', automation: 'mdi:robot-outline', scene: 'mdi:palette-outline', light: 'mdi:lightbulb-outline',
   switch: 'mdi:toggle-switch-outline', input_boolean: 'mdi:toggle-switch-outline', fan: 'mdi:fan', cover: 'mdi:window-shutter', button: 'mdi:gesture-tap-button',
-  input_button: 'mdi:gesture-tap-button' };
+  input_button: 'mdi:gesture-tap-button', input_select: 'mdi:form-dropdown', select: 'mdi:form-dropdown', binary_sensor: 'mdi:radiobox-marked', sensor: 'mdi:eye-outline',
+  media_player: 'mdi:play-network-outline', input_number: 'mdi:numeric', number: 'mdi:numeric' };
+/** A trigger's kind: run (script, scene, automation, button, an action), select (a dropdown), toggle (on / off), other (state only). */
+function rmKind(t) {
+  if (rmIsRun(t)) return 'run';
+  const d = rmDomain(t?.entity);
+  return RM_SELECTS.includes(d) ? 'select' : RM_TOGGLES.includes(d) ? 'toggle' : 'other';
+}
+/** What a trigger does, by kind: [role, label]; the first is the default ('' = on and off). */
+const RM_ROLES = { run: [['on', 'On'], ['off', 'Off']], toggle: [['', 'On and off'], ['on', 'On only'], ['off', 'Off only'], ['state', 'State only']],
+  select: [['', 'On and off'], ['state', 'State only']], other: [['state', 'State only']] };
+function rmRole(t) { const opts = RM_ROLES[rmKind(t)], r = t?.role ?? ''; return opts.some(([v]) => v === r) ? r : opts[0][0]; }
+/** A trigger with a state is on: its On option (a dropdown), its "on when" value, or on / open / playing. */
+function rmTrigOn(hass, t) {
+  const st = hass?.states?.[t.entity];
+  if (!st || st.state === 'unavailable') return false;
+  if (t.on_value !== undefined && t.on_value !== '') return String(st.state) === String(t.on_value);
+  return rmKind(t) === 'select' ? false : rmIsOn(st);
+}
+/** The .179 on / off state ("On when" / Turn on / Turn off) as triggers (read only: the config changes when edited). */
+function rmaNorm(x) {
+  const o = x?.onoff;
+  if (!o || typeof o !== 'object') return x;
+  const { onoff, ...b } = x, add = [], E = o.entity, on = o.on, off = o.off;
+  const one = (t, role) => {
+    if (!t?.entity) return;
+    const d = rmDomain(t.entity), v = t.value ?? '';
+    if (RM_SELECTS.includes(d)) add.push({ entity: t.entity, ...(role === 'on' ? { on_value: v } : { off_value: v }) });
+    else if (['input_number', 'number', 'input_text', 'text'].includes(d)) add.push({ action: `${d}.set_value`, entity: t.entity, data: { value: v }, role });
+    else add.push({ entity: t.entity, ...(RM_RUN_DOMAINS.includes(d) ? { role } : role === 'on' ? { role: 'on' } : { role: 'off' }) });
+  };
+  if (E && RM_SELECTS.includes(rmDomain(E)) && on?.entity === E && (!off?.entity || off.entity === E)) {
+    add.push({ entity: E, ...(on.value ? { on_value: on.value } : o.value ? { on_value: o.value } : {}), ...(off?.value ? { off_value: off.value } : {}) });
+  } else {
+    if (E && E !== on?.entity && E !== off?.entity) add.push({ entity: E, role: 'state', ...(o.value ? { on_value: o.value } : {}) });
+    one(on, 'on'); one(off, 'off');
+  }
+  for (const t of add) for (const k of Object.keys(t)) if (t[k] === undefined || t[k] === '') delete t[k];
+  return { ...b, triggers: [...(Array.isArray(x.triggers) ? x.triggers : []), ...add] };
+}
 const RM_MODES = [['popup', 'Open popup'], ['toggle', 'Toggle'], ['taphold', 'Tap off, hold on']];
 const RM_RUN_HOLD = 3000;   // scripts, scenes and automations: hold 3 s to run (a touch in the dark doesn't)
 const rmDomain = (e) => String(e || '').split('.')[0];
@@ -7747,7 +7773,7 @@ const rmDead = (hass, t) => !!t?.entity && (!hass?.states?.[t.entity] || hass.st
  *  (read only: the config itself changes only when the section is edited). get(k): the setup's value of k. */
 function rmAddlOf(get) {
   const a = get('remote_addl');
-  if (Array.isArray(a)) return a.filter((x) => x && typeof x === 'object');
+  if (Array.isArray(a)) return a.filter((x) => x && typeof x === 'object').map(rmaNorm);
   const obj = (x) => x && typeof x === 'object';
   const lights = (Array.isArray(get('remote_lights')) ? get('remote_lights') : []).filter(obj);
   const extra = (Array.isArray(get('remote_extra')) ? get('remote_extra') : []).filter(obj);
@@ -7761,29 +7787,6 @@ function rmAddlOf(get) {
   } else if (!lb.hidden) out.push(...lights.map((x) => one(x, 'mdi:lightbulb-outline')));
   out.push(...extra.map((x) => one(x, 'mdi:gesture-tap-button')));
   return out;
-}
-/** A button's on / off state (optional): lit while `entity` is `value` (blank: while it's on); Turn on / Turn off set
- *  an entity to a value (input_select / select: that option; numbers and text: that value; switches, lights and
- *  booleans: on or off) or run it (script, scene, automation, button). */
-const RM_SELECTS = ['input_select', 'select'];
-const RM_STATE_DOMAINS = ['input_select', 'select', 'input_boolean', 'input_number', 'number', 'input_text', 'text', 'light', 'switch', 'fan', 'cover',
-  'scene', 'script', 'automation', 'button', 'input_button', 'media_player'];
-function rmOO(x) { const o = x?.onoff; return o && typeof o === 'object' && o.entity ? o : null; }
-function rmOOLit(hass, o) {
-  const st = hass?.states?.[o.entity];
-  if (!st || st.state === 'unavailable') return false;
-  return o.value !== undefined && o.value !== '' ? String(st.state) === String(o.value) : rmIsOn(st);
-}
-/** The call for Turn on / Turn off: { domain, service, data } or null (nothing set). */
-function rmOOCall(t, on) {
-  if (!t?.entity || !/^[a-z_]+\.[a-z0-9_]+$/.test(t.entity)) return null;
-  const d = rmDomain(t.entity), v = t.value ?? '', id = { entity_id: t.entity };
-  if (RM_SELECTS.includes(d)) return v !== '' ? { domain: d, service: 'select_option', data: { ...id, option: String(v) } } : null;
-  if (['input_number', 'number'].includes(d)) return v !== '' && Number.isFinite(Number(v)) ? { domain: d, service: 'set_value', data: { ...id, value: Number(v) } } : null;
-  if (['input_text', 'text'].includes(d)) return { domain: d, service: 'set_value', data: { ...id, value: String(v) } };
-  if (RM_RUN_DOMAINS.includes(d)) return rmEntityCall(t.entity);
-  const want = v === 'on' ? true : v === 'off' ? false : on;
-  return { domain: 'homeassistant', service: want ? 'turn_on' : 'turn_off', data: id };
 }
 /** Imported Additional Buttons, checked: known fields only, entity ids that look like entity ids, holds in range.
  *  Accepts an export ({type, buttons}) or a bare list. Returns { buttons, actions: how many use a custom action }. */
@@ -7813,6 +7816,8 @@ function rmaClean(raw) {
         if (typeof t.data === 'string' || (t.data && typeof t.data === 'object' && !Array.isArray(t.data))) r.data = t.data;
       }
       if (t.off) r.off = true;
+      if (['on', 'off', 'state'].includes(t.role)) r.role = t.role;
+      for (const k of ['on_value', 'off_value']) if (t[k] !== undefined && t[k] !== '') r[k] = String(t[k]).slice(0, 100);
       return r;
     }).filter((r) => r.entity || r.action);
     return b;
@@ -8062,21 +8067,30 @@ Object.assign(PlexCenterCard.prototype, {
     return { id, label: own.label ?? label, sub: own.sub ?? sub, icon: own.icon || icon, also: own.also || '', hold: Math.max(0, holdMs || 0), hidden: !!own.hidden };
   },
   /** The remote TV's Additional Buttons, each with what it uses now (in use and there), whether it's lit, its hold. */
+  /** The remote TV's Additional Buttons, each with what it does now: its triggers in use (and there) by what they do
+   *  on the way on and off, whether it's lit (any trigger with a state is on; State only ones decide if there are any),
+   *  and its hold. */
   _rmAddl() {
     const S = this._hass?.states || {}, defHold = Number(cfg(this._c, 'remote_hold_ms')) || 0;
     return rmAddlOf((k) => this._rmCfg(k)).map((x, i) => {
       const trig = (Array.isArray(x.triggers) ? x.triggers : []).filter((t) => t && (t.entity || t.action));
       const used = trig.filter((t) => !t.off), ok = used.filter((t) => !rmDead(this._hass, t));
-      const runs = ok.filter(rmIsRun), sw = ok.filter((t) => !rmIsRun(t));
+      const runs = ok.filter((t) => rmKind(t) === 'run'), tog = ok.filter((t) => rmKind(t) === 'toggle');
+      const sels = ok.filter((t) => rmKind(t) === 'select' && rmRole(t) === '');
+      const act = {
+        on: { ids: tog.filter((t) => ['', 'on'].includes(rmRole(t))).map((t) => t.entity), sels: sels.filter((t) => t.on_value), runs: runs.filter((t) => rmRole(t) === 'on') },
+        off: { ids: tog.filter((t) => ['', 'off'].includes(rmRole(t))).map((t) => t.entity), sels: sels.filter((t) => t.off_value), runs: runs.filter((t) => rmRole(t) === 'off') },
+      };
+      const has = (a) => a.ids.length + a.sels.length + a.runs.length > 0;
+      const stateful = ok.filter((t) => rmKind(t) !== 'run'), ind = stateful.filter((t) => rmRole(t) === 'state'), judge = ind.length ? ind : stateful;
+      const on = judge.some((t) => rmTrigOn(this._hass, t)) || (!!x.lit && rmIsOn(S[x.lit]));
       const mode = RM_MODES.some(([m]) => m === x.mode) ? x.mode : 'toggle';
-      const def = mode === 'popup' ? 0 : runs.length || (rmOO(x) && [rmOO(x).on, rmOO(x).off].some((t) => t?.entity && RM_RUN_DOMAINS.includes(rmDomain(t.entity)))) ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;   // opening a popup changes nothing: a tap
+      const def = mode === 'popup' ? 0 : runs.length ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;   // opening a popup changes nothing: a tap
       let hold = x.hold_ms !== undefined && x.hold_ms !== '' ? Math.max(0, Number(x.hold_ms) || 0) : def;
       if (mode === 'taphold' && hold < 300) hold = 1000;   // the hold is what turns it on
       const runHold = x.run_hold_ms !== undefined && x.run_hold_ms !== '' ? Math.max(0, Number(x.run_hold_ms) || 0) : RM_RUN_HOLD;
-      const oo = rmOO(x), ooOn = oo ? rmOOLit(this._hass, oo) : false;
-      const ooDead = !!oo && [oo, oo.on, oo.off].some((t) => t?.entity && rmDead(this._hass, t));
-      return { ...x, i, mode, trig, used, runs, sw, hold, runHold, oo, swOn: oo ? ooOn : sw.some((t) => rmIsOn(S[t.entity])),
-        on: oo ? ooOn : sw.some((t) => rmIsOn(S[t.entity])) || (!!x.lit && rmIsOn(S[x.lit])), warn: used.some((t) => rmDead(this._hass, t)) || ooDead };
+      return { ...x, i, mode, trig, used, runs, sw: tog, act, canOn: has(act.on), canOff: has(act.off), stateful: stateful.length > 0, hold, runHold,
+        on, swOn: on, warn: used.some((t) => rmDead(this._hass, t)) };
     });
   },
   _openRemote() {
@@ -8126,26 +8140,26 @@ Object.assign(PlexCenterCard.prototype, {
    *  all its lights and switches, showing only what the lights support; a slider applies when you let go. */
   _rmAddlPopHtml(x) {
     const S = this._hass.states, nm = (e) => S[e]?.attributes?.friendly_name || e;
-    const runs = x.trig.map((t, j) => [t, j]).filter(([t]) => !t.off && rmIsRun(t));
-    const sws = x.used.filter((t) => !rmIsRun(t));
+    const runs = x.trig.map((t, j) => [t, j]).filter(([t]) => !t.off && rmKind(t) === 'run');
+    const sws = x.used.filter((t) => rmKind(t) !== 'run');
     const runHtml = runs.length ? `<div class="plc-rm-popgrid three">${runs.map(([t, j]) => {
       const dead = rmDead(this._hass, t), name = t.entity ? nm(t.entity) : t.action;
       return `<button class="plc-rm-btn${dead ? ' dead' : ''}" data-rmrun="${x.i}|${j}"${dead ? ' disabled' : ` data-rmhold="${x.runHold}"`} data-rmlabel="${esc(name)}">
         <span class="top"><ha-icon icon="${esc(RM_DOM_ICON[rmDomain(t.entity)] || 'mdi:play')}"></ha-icon></span><span class="sub">${esc(name)}</span></button>`;
     }).join('')}</div>` : '';
-    if (!sws.length && x.oo) {
-      return `${runHtml}<div class="plc-rm-lights"><div class="plc-rm-lrow"><button class="plc-rm-btn${x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|on"><span class="lbl">On</span></button>
-        <button class="plc-rm-btn${!x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|off"><span class="lbl">Off</span></button></div></div>`;
+    if (!sws.length && x.canOff) {   // scripts for on and off, no state
+      return `${runHtml}<div class="plc-rm-lights"><div class="plc-rm-lrow"><button class="plc-rm-btn" data-rmlset="${x.i}|on"><span class="lbl">On</span></button>
+        <button class="plc-rm-btn" data-rmlset="${x.i}|off"><span class="lbl">Off</span></button></div></div>`;
     }
     if (!sws.length) return runHtml || '<p class="plc-rm-empty">Nothing in use: pick its triggers in the card editor (Showtime Remote → Additional Buttons).</p>';
-    const lights = x.sw.filter((t) => rmDomain(t.entity) === 'light').map((t) => S[t.entity]).filter(Boolean);
+    const lights = x.sw.filter((t) => rmDomain(t.entity) === 'light' && rmRole(t) !== 'state').map((t) => S[t.entity]).filter(Boolean);
     const caps = lights.map(rmLightCaps), ref = lights.find((l) => rmIsOn(l)) || lights[0], a = ref?.attributes || {};
     const kmin = Math.min(...caps.filter((c) => c.ct).map((c) => c.kmin), 6500), kmax = Math.max(...caps.filter((c) => c.ct).map((c) => c.kmax), 2000);
     const range = (k, label, min, max, v, step = 1) => `<label class="plc-rm-range ${k}"><span>${label}</span>
       <input type="range" min="${min}" max="${max}" step="${step}" value="${Math.round(Math.max(min, Math.min(max, v)))}" data-rmlrange="${x.i}|${k}"></label>`;
     return `${runHtml}<div class="plc-rm-lights">
       <div class="plc-rm-lrow"><button class="plc-rm-btn${x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|on"><span class="lbl">On</span></button>
-        <button class="plc-rm-btn${(x.sw.length || x.oo) && !x.swOn ? ' lit' : ''}" data-rmlset="${x.i}|off"><span class="lbl">Off</span></button></div>
+        <button class="plc-rm-btn${x.stateful && !x.on ? ' lit' : ''}" data-rmlset="${x.i}|off"><span class="lbl">Off</span></button></div>
       ${caps.some((c) => c.bri) ? range('bri', 'Brightness', 1, 100, a.brightness ? (a.brightness / 255) * 100 : 100) : ''}
       ${caps.some((c) => c.ct) ? range('ct', 'Warm – cool', kmin, kmax, Number(a.color_temp_kelvin) || (kmin + kmax) / 2, 50) : ''}
       ${caps.some((c) => c.col) ? range('hue', 'Color', 0, 360, a.hs_color?.[0] ?? 30) : ''}
@@ -8159,7 +8173,7 @@ Object.assign(PlexCenterCard.prototype, {
     const addl = this._rmAddl(), S0 = this._hass.states;
     const litSig = addl.map((x) => [x.on, x.warn, x.hold, x.name, x.icon, x.mode]);
     const popX = String(this._rmPop || '').startsWith('addl:') ? addl[Number(this._rmPop.slice(5))] : null;
-    const popSig = popX ? [popX.oo && S0[popX.oo.entity]?.state, ...popX.trig].map((t) => { if (!t || typeof t !== 'object') return t; const st = S0[t.entity]; return [t.entity, t.off, st?.state, st?.attributes?.brightness, st?.attributes?.color_temp_kelvin, st?.attributes?.hs_color]; }) : null;
+    const popSig = popX ? popX.trig.map((t) => { const st = S0[t.entity]; return [t.entity, t.off, st?.state, st?.attributes?.brightness, st?.attributes?.color_temp_kelvin, st?.attributes?.hs_color]; }) : null;
     const demosOn = !!(this._dm?.tv === tv?.id && this._dm?.settings?.enabled);
     const pw = this._rmPower(), pwPos = cfg(this._c, 'remote_power');
     const sig = JSON.stringify([pw && pwPos, pw?.label, pw?.sub, demosOn, demosOn && this._v.rmDemos, live, playing, np?.title, np?.sub, litSig, popSig, this._rmPop, this._sleep?.[tv?.id], cfg(this._c, 'remote_font'), JSON.stringify(this._c.remote_buttons || {}), addl.length, tv?.id]);
@@ -8313,27 +8327,21 @@ Object.assign(PlexCenterCard.prototype, {
     const x = this._rmAddl()[i];
     if (!x) return;
     if (x.mode === 'popup') { this._rmPop = this._rmPop === `addl:${i}` ? null : `addl:${i}`; this._rmPaintPop(); return; }
-    const ooOn = x.oo && rmOOCall(x.oo.on, true), ooOff = x.oo && rmOOCall(x.oo.off, false);
-    if (!x.used.length && !ooOn && !ooOff) { this._toast(`${x.name || 'This button'} has nothing to run yet (card editor → Showtime Remote → Additional Buttons)`); return; }
-    if (!x.runs.length && !x.sw.length && !ooOn && !ooOff) { this._toast(`${x.name || 'This button'}: what it uses is unavailable`); return; }
-    const goOn = () => this._rmTurn(x, true), goOff = () => this._rmTurn(x, false);
-    const offAny = x.sw.length || ooOff;
+    if (!x.used.length) { this._toast(`${x.name || 'This button'} has nothing to run yet (card editor → Showtime Remote → Additional Buttons)`); return; }
+    if (!x.canOn && !x.canOff) { this._toast(`${x.name || 'This button'}: what it uses is unavailable, or only shows a state`); return; }
     if (x.mode === 'taphold') {
-      if (how === 'on') await goOn(); else if (offAny) await goOff();
-      else this._toast(`Hold ${x.name || 'it'} for ${Math.round(x.hold / 100) / 10} s to run it`);
+      if (how === 'on') await this._rmTurn(x, true); else if (x.canOff) await this._rmTurn(x, false);
+      else this._toast(`Hold ${x.name || 'it'} for ${Math.round(x.hold / 100) / 10} s to turn it on`);
       return;
     }
-    if (offAny && x.swOn) { await goOff(); return; }
-    await goOn();
+    await this._rmTurn(x, !(x.on && x.canOff));   // no state: always On
   },
-  /** On: its lights and switches on, its scripts / scenes / automations run, and its on / off state's Turn on.
-   *  Off: its lights and switches off and its Turn off. */
+  /** On or off: its lights and switches, its dropdowns' On / Off options, and its scripts / scenes / automations for that way. */
   async _rmTurn(x, on) {
-    const ids = x.sw.map((t) => t.entity), jobs = [];
-    if (ids.length) jobs.push(this._rmCall('homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: ids }));
-    if (on) jobs.push(...x.runs.map((t) => this._rmRun({ ...t, name: x.name })));
-    const c = x.oo && rmOOCall(on ? x.oo.on : x.oo.off, on);
-    if (c) jobs.push(this._rmCall(c.domain, c.service, c.data));
+    const a = on ? x.act.on : x.act.off, jobs = [];
+    if (a.ids.length) jobs.push(this._rmCall('homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: a.ids }));
+    for (const t of a.sels) jobs.push(this._rmCall(rmDomain(t.entity), 'select_option', { entity_id: t.entity, option: String(on ? t.on_value : t.off_value) }));
+    jobs.push(...a.runs.map((t) => this._rmRun({ ...t, name: x.name })));
     await Promise.all(jobs);
   },
   /** The popup's On / Off and its sliders (applied when you let go): to every light that supports it, in its range. */
@@ -8341,7 +8349,7 @@ Object.assign(PlexCenterCard.prototype, {
     const x = this._rmAddl()[i];
     if (!x) return;
     if (k === 'on' || k === 'off') { await this._rmTurn(x, k === 'on'); return; }
-    const ls = x.sw.filter((t) => rmDomain(t.entity) === 'light').map((t) => this._hass.states[t.entity]).filter(Boolean);
+    const ls = x.sw.filter((t) => rmDomain(t.entity) === 'light' && rmRole(t) !== 'state').map((t) => this._hass.states[t.entity]).filter(Boolean);
     const with_ = (f) => ls.filter((st) => f(rmLightCaps(st))).map((st) => st.entity_id);
     if (k === 'bri') { const ids = with_((c) => c.bri); if (ids.length) await this._rmCall('light', 'turn_on', { entity_id: ids, brightness_pct: Math.round(v) }); }
     else if (k === 'hue') { const ids = with_((c) => c.col); if (ids.length) await this._rmCall('light', 'turn_on', { entity_id: ids, hs_color: [Math.round(v), 100] }); }

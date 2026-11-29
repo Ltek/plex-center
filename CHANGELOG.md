@@ -1,5 +1,17 @@
 # Changelog
 
+## v2026.11.29.180
+
+- **Additional Buttons: on / off is part of the triggers.** The separate on / off state from .179 is gone; each trigger now says what it does:
+  - **Lights, switches, booleans:** On and off (default), On only, Off only, or State only.
+  - **Dropdowns** (new **Dropdown** chip in the search): an **On** option and an **Off** option (leave Off empty and Off leaves it alone), or State only with the option that means on.
+  - **Scripts, scenes, automations:** run for **On** (default) or for **Off**.
+  - **Other** (new chip: sensors, players, …): State only, optionally "on when it's" a value.
+- **Lit** while any trigger with a state is on; if there are State only triggers, only they decide (they are never changed). A button with only scripts, scenes or automations stays dim, and Toggle always runs On (the editor says so).
+- Toggle runs everything for Off when it's lit, otherwise everything for On; Tap off, hold on and the popup's On / Off do the same.
+- A .179 on / off state is read as triggers (one dropdown → one dropdown trigger with its On / Off options; separate scenes → an On and an Off trigger; another "On when" entity → State only); your config changes when you edit the button. Export / Import keep roles and options.
+- Fixed: the trigger names in the editor were dark on dark.
+
 ## v2026.11.29.179
 
 - **Additional Buttons: an on / off state per button.** "On when" picks an entity and the value that means on (a dropdown's option, or blank for its normal on); the button is lit while it matches. "Turn on" and "Turn off" each set an entity to a value (a dropdown's option, a number or text, on / off) or run it (a script or scene), so one dropdown can do both (one option for on, another for off) and other setups can use separate scenes. Toggle runs Turn off when it's on and Turn on when it's not; Tap off, hold on runs them on a tap and a hold; Open popup gets On / Off for it. A button that runs a script or scene this way needs the 3 s hold by default. Kept by Export / Import.
