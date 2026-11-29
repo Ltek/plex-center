@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.28.177
+// Version: v2026.11.29.178
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.28.177';
+const BUILD_NUMBER = 'v2026.11.29.178';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2796,7 +2796,18 @@ class PlexCenterCard extends HTMLElement {
     });
   }
   _wireHold() {
-    const cancel = () => { if (!this._hold) return; clearTimeout(this._hold.t); this._hold.el.classList.remove('plc-hold'); this._hold = null; };
+    const cancel = () => {
+      if (!this._hold) return;
+      clearTimeout(this._hold.t); this._hold.el.classList.remove('plc-hold'); this._hold = null;
+      if (this._rmDeferred) { this._rmDeferred = false; this._renderRemote(); }
+    };
+    // the same button after a re-render (a light changed while it was held): found again by its data attributes
+    const KEYS = ['data-rm', 'data-rmstep', 'data-rmitem', 'data-rmrun', 'data-rmsleep', 'data-rmavstart'];
+    const again = (el) => {
+      if (el.isConnected) return el;
+      const sel = KEYS.filter((a) => el.hasAttribute(a)).map((a) => `[${a}="${String(el.getAttribute(a)).replace(/["\\]/g, '\\$&')}"]`).join('');
+      return (sel && this._root.querySelector(sel)) || null;
+    };
     this._root.addEventListener('pointerdown', (e) => {
       const h = this._holdTarget(e);
       if (!h || e.button > 0) return;
@@ -2804,18 +2815,29 @@ class PlexCenterCard extends HTMLElement {
       const { el, ms } = h;
       el.style.setProperty('--hold-ms', `${ms}ms`); el.classList.add('plc-hold');
       this._hold = { el, t: setTimeout(() => {
-        el.classList.remove('plc-hold'); this._hold = null; this._holdPass = el; this._holdAt = Date.now();
+        el.classList.remove('plc-hold'); this._hold = null;
+        const now = again(el);
+        this._holdAt = Date.now(); this._holdEl = now;
+        if (!now) return;
+        this._holdPass = now;
         try { navigator.vibrate?.(30); } catch { /* no vibration here */ }
-        el.click();
+        now.click();
+        if (this._rmDeferred) { this._rmDeferred = false; this._renderRemote(); }
       }, ms) };
     });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) this._root.addEventListener(ev, () => cancel(), true);
+    for (const ev of ['pointerup', 'pointercancel']) this._root.addEventListener(ev, () => cancel(), true);
+    // leaving the held button cancels; moving between its own icon and text doesn't
+    this._root.addEventListener('pointerleave', (e) => { if (this._hold && (e.target === this._hold.el || !this._hold.el.isConnected)) cancel(); }, true);
     this._root.addEventListener('contextmenu', (e) => { if (this._holdTarget(e)) e.preventDefault(); });
     // taps (not keyboard) on a Play button do nothing unless the hold finished
     this._root.addEventListener('click', (e) => {
       const h = this._holdTarget(e);
       if (!h) return;
       if (this._holdPass === h.el) { this._holdPass = null; this._avTapped = false; this._rmHow = 'on'; return; }
+      // the finger lifting after a hold finished: not a tap (Tap off, hold on would turn it straight back off)
+      if (e.detail && this._holdEl && (this._holdEl === h.el || !this._holdEl.isConnected) && Date.now() - (this._holdAt || 0) < 1500) {
+        e.stopImmediatePropagation(); e.preventDefault(); this._holdEl = null; return;
+      }
       if (h.el.hasAttribute('data-rmdual')) { this._rmHow = 'off'; return; }   // Tap off, hold on: a tap is the Off
       if (!e.detail) return;   // keyboard (Enter / Space): no hold needed
       if (h.el.hasAttribute('data-avtap')) { this._avTapped = true; return; }   // the Activity button: a tap shows the room
@@ -5740,6 +5762,9 @@ const EDITOR_CSS = `
         .plce-act:disabled { opacity: .3; cursor: default; }
         .plce-act ha-icon { --mdc-icon-size: var(--ltek-icon-sm); }
         .plce-act.on { color: var(--ltek-c-accent); }
+        .plce-act.del:hover { color: var(--error-color, #db4437); }
+        .plce-sumacts { display: inline-flex; align-items: center; gap: var(--ltek-sp-2); margin-left: auto; }
+        .plce-sub > summary .plce-sumacts + .chev { margin-left: var(--ltek-sp-2); }
         .plce-slot { flex: none; width: var(--ltek-icon-sm); }
         .plce-styled { padding: var(--ltek-sp-2) 0 0; border-top: 1px solid var(--ltek-c-border-soft); margin-top: var(--ltek-sp-2); }
         .plce-item.off .plce-name { opacity: .45; }
@@ -6668,7 +6693,7 @@ class PlexCenterCardEditor extends HTMLElement {
     const rows = arr.map((x, i) => {
       const trig = Array.isArray(x.triggers) ? x.triggers : [], mode = RM_MODES.some(([m]) => m === x.mode) ? x.mode : 'toggle';
       const used = trig.filter((t) => !t.off), runs = used.some(rmIsRun), dead = used.some((t) => rmDead(this._hass, t));
-      const def = mode === 'popup' ? `${defHold} (the remote's)` : runs ? `${RM_RUN_HOLD} (it runs scripts)` : mode === 'taphold' ? '1000' : `${defHold} (the remote's)`;
+      const def = mode === 'popup' ? '0 (a tap)' : runs ? `${RM_RUN_HOLD} (it runs scripts)` : mode === 'taphold' ? '1000' : `${defHold} (the remote's)`;
       const trows = trig.map((t, j) => {
         const e = t.entity || '', st = S[e], n = st?.attributes?.friendly_name || e || t.action;
         const badge = !e ? '<span class="plce-badge">action</span>' : !st ? '<span class="plce-badge bad">not found</span>' : st.state === 'unavailable' ? '<span class="plce-badge bad">unavailable</span>'
@@ -6679,7 +6704,12 @@ class PlexCenterCardEditor extends HTMLElement {
       }).join('');
       const f = this._rmaF?.[i] || [];
       const title = `${esc(x.name || `Button ${i + 1}`)} <span class="plce-badge">${esc(RM_MODES.find(([m]) => m === mode)[1])}</span>${!used.length ? ' <span class="plce-badge bad">nothing in use</span>' : dead ? ' <span class="plce-badge bad">unavailable</span>' : ''}`;
-      return this._sub(`rma:${i}`, title, `
+      const acts = `<span class="plce-sumacts">
+          <button class="plce-act" data-rmamove="${i}|-1" title="Move up"${i ? '' : ' disabled'}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+          <button class="plce-act" data-rmamove="${i}|1" title="Move down"${i < arr.length - 1 ? '' : ' disabled'}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+          <button class="plce-act" data-rmadup="${i}" title="Duplicate"><ha-icon icon="mdi:content-copy"></ha-icon></button>
+          <button class="plce-act del" data-rmadel="${i}" title="Remove"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button></span>`;
+      return this._sub(`rma:${i}`, title + acts, `
         <div class="plce-row"><label class="lbl">Name</label><input type="text" data-rma="${i}|name" value="${esc(x.name || '')}"></div>
         <div class="plce-row"><label class="lbl">Icon</label><plce-icon-pick data-rmaicon="${i}" value="${esc(x.icon || '')}" placeholder="mdi:lightbulb-outline"></plce-icon-pick></div>
         <div class="plce-chiprow"><span class="plce-chiplbl">Tap mode</span>${RM_MODES.map(([m, n]) => `<button class="plce-pick${m === mode ? ' on' : ''}" data-rmamode="${i}|${m}">${n}</button>`).join('')}</div>
@@ -6692,15 +6722,13 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-trigadd"><input type="search" data-rmaq="${i}" value="${esc(this._rmaQ?.[i] || '')}" placeholder="Search scripts, automations, scenes, lights, switches">
           <div class="plce-chiprow">${RM_TRIG_FILTERS.map(([d, n]) => `<button class="plce-pick${f.includes(d) ? ' on' : ''}" data-rmaf="${i}|${d}"><ha-icon icon="${RM_DOM_ICON[d]}"></ha-icon>${n}</button>`).join('')}</div>
           <div class="plce-trigres" data-rmares="${i}">${this._rmaResults(i)}</div></div>
-        <div class="plce-chips">${i ? `<button class="plce-pick" data-rmamove="${i}|-1"><ha-icon icon="mdi:arrow-up"></ha-icon>Move up</button>` : ''}
-          ${i < arr.length - 1 ? `<button class="plce-pick" data-rmamove="${i}|1"><ha-icon icon="mdi:arrow-down"></ha-icon>Move down</button>` : ''}
-          <button class="plce-pick" data-rmadup="${i}"><ha-icon icon="mdi:content-copy"></ha-icon>Duplicate</button>
-          <button class="plce-chip reset" data-rmadel="${i}"><ha-icon icon="mdi:delete-outline"></ha-icon>Remove</button></div>`);
+`);
     }).join('');
     const ed = this._rmEd(), legacy = !Array.isArray(ed.remote_addl) && arr.length;
     return `<p class="plce-hint">Buttons in the remote's right column. Each one toggles lights and switches, runs scripts, scenes and automations, or opens a popup with both.</p>
       ${legacy ? '<p class="plce-hint">Made from this TV\'s old Lighting and More buttons. Your config changes only when you edit them here.</p>' : ''}
-      ${rows}<div class="plce-chips"><button class="plce-pick add" data-rmaadd><ha-icon icon="mdi:plus"></ha-icon>Add a button</button>
+      <div class="plce-chips"><button class="plce-pick add" data-rmaadd><ha-icon icon="mdi:plus"></ha-icon>Button</button></div>
+      ${rows}<div class="plce-chips">
         <button class="plce-pick${this._rmaIO === 'export' ? ' on' : ''}" data-rmaio="export"><ha-icon icon="mdi:export"></ha-icon>Export</button>
         <button class="plce-pick${this._rmaIO === 'import' ? ' on' : ''}" data-rmaio="import"><ha-icon icon="mdi:import"></ha-icon>Import</button></div>
       ${this._rmaIO === 'export' ? `<div class="plce-io"><p class="plce-hint">These ${arr.length} button${arr.length === 1 ? '' : 's'}, to keep as a backup or to import on another TV or dashboard.</p>
@@ -7460,13 +7488,20 @@ class PlexCenterCardEditor extends HTMLElement {
       const [i, d] = b.dataset.rmaf.split('|'), cur = (this._rmaF ||= {})[i] || [];
       this._rmaF[i] = cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]; this._render();
     }));
-    all('[data-rmamove]', (b) => b.addEventListener('click', () => {
+    all('[data-rmamove]', (b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
       const [i, d] = b.dataset.rmamove.split('|').map(Number);
       setAddl((arr) => { const [x] = arr.splice(i, 1); arr.splice(i + d, 0, x); });
       this._open.delete(`rma:${i}`); this._open.add(`rma:${i + d}`);
     }));
-    all('[data-rmadel]', (b) => b.addEventListener('click', () => { const i = Number(b.dataset.rmadel); setAddl((arr) => { arr.splice(i, 1); }); }));
-    all('[data-rmadup]', (b) => b.addEventListener('click', () => {
+    all('[data-rmadel]', (b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const i = Number(b.dataset.rmadel), x = this._rmaList()[i];
+      if ((x?.triggers || []).length && !window.confirm(`Remove ${x.name || `Button ${i + 1}`}?`)) return;
+      setAddl((arr) => { arr.splice(i, 1); });
+    }));
+    all('[data-rmadup]', (b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
       const i = Number(b.dataset.rmadup);
       this._open.add(`rma:${i + 1}`);
       setAddl((arr) => { const c = JSON.parse(JSON.stringify(arr[i])); c.name = `${c.name || `Button ${i + 1}`} (copy)`; arr.splice(i + 1, 0, c); });
@@ -7962,7 +7997,7 @@ Object.assign(PlexCenterCard.prototype, {
       const used = trig.filter((t) => !t.off), ok = used.filter((t) => !rmDead(this._hass, t));
       const runs = ok.filter(rmIsRun), sw = ok.filter((t) => !rmIsRun(t));
       const mode = RM_MODES.some(([m]) => m === x.mode) ? x.mode : 'toggle';
-      const def = mode === 'popup' ? defHold : runs.length ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;
+      const def = mode === 'popup' ? 0 : runs.length ? RM_RUN_HOLD : mode === 'taphold' ? 1000 : defHold;   // opening a popup changes nothing: a tap
       let hold = x.hold_ms !== undefined && x.hold_ms !== '' ? Math.max(0, Number(x.hold_ms) || 0) : def;
       if (mode === 'taphold' && hold < 300) hold = 1000;   // the hold is what turns it on
       const runHold = x.run_hold_ms !== undefined && x.run_hold_ms !== '' ? Math.max(0, Number(x.run_hold_ms) || 0) : RM_RUN_HOLD;
@@ -8051,6 +8086,7 @@ Object.assign(PlexCenterCard.prototype, {
     const pw = this._rmPower(), pwPos = cfg(this._c, 'remote_power');
     const sig = JSON.stringify([pw && pwPos, pw?.label, pw?.sub, demosOn, demosOn && this._v.rmDemos, live, playing, np?.title, np?.sub, litSig, popSig, this._rmPop, this._sleep?.[tv?.id], cfg(this._c, 'remote_font'), JSON.stringify(this._c.remote_buttons || {}), addl.length, tv?.id]);
     if (!force && sig === this._rmSig) return;
+    if (!force && this._hold?.el?.closest?.('.plc-remote')) { this._rmDeferred = true; return; }   // after the hold
     this._rmSig = sig;
     const both = String(cfg(this._c, 'remote_skip')) === 'both';
     const b = (id) => this._rmBtn(id), step = both ? 10 : Number(cfg(this._c, 'remote_skip')) || 10;

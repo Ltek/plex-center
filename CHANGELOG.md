@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.11.29.178
+
+- **Showtime Remote: an Open popup button opens on a tap.** It used the remote's hold time, so a tap only said "Hold … for 2 s". Opening a popup changes nothing; its Run buttons still need their 3 s hold.
+- **Holds are one action.** Lifting the finger after a hold no longer counts as a tap as well: a Tap off, hold on button turned its lights on and straight back off.
+- **A hold survives a re-render.** If a light changed while a button was held, the button was redrawn and the hold did nothing; the remote now waits until the hold ends and runs the button.
+- Moving the finger or mouse between a button's icon and text no longer cancels the hold.
+- **Editor, Additional Buttons:** move up / down, duplicate and delete are icons on each button's header row (the design guide's list rows), not inside the panel; deleting a button that has triggers asks first. "+ Button" sits at the top of the list.
+
 ## v2026.11.28.177
 
 - **Showtime Remote: Skip buttons "Both (10 s and 30 s)"** shows −30, −10, Play, +10 and +30; each skips its own amount.
