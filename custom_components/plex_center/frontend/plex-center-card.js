@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.29.183
+// Version: v2026.11.30.184
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.29.183';
+const BUILD_NUMBER = 'v2026.11.30.184';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -6861,7 +6861,7 @@ class PlexCenterCardEditor extends HTMLElement {
     Object.assign(NAMES, { next: 'Next episode', nav: 'Navigate', subs: 'Subtitles', info: 'Info' });
     const slot = ([id, label, sub, icon, hold]) => {
       const o = btns[id] || {};
-      return this._sub(`rmb:${id}`, `${esc(NAMES[id])}${o.hidden ? ' <span class="plce-badge">hidden</span>' : ''}`, `
+      return this._sub(`rmb:${id}`, `${esc(NAMES[id])}${(o.hidden ?? RM_HIDDEN_DEFAULT.includes(id)) ? ' <span class="plce-badge">hidden</span>' : ''}`, `
         ${label || sub ? `<div class="plce-row"><label class="lbl">Label</label><input type="text" data-rmb="${id}|label" value="${esc(o.label ?? '')}" placeholder="${esc(label)}"></div>
           <div class="plce-row"><label class="lbl">Second line</label><input type="text" data-rmb="${id}|sub" value="${esc(o.sub ?? '')}" placeholder="${esc(sub || 'none')}"></div>` : ''}
         <div class="plce-row"><label class="lbl">Icon</label><plce-icon-pick data-rmbicon="${id}" value="${esc(o.icon || '')}" placeholder="${esc(icon)}"></plce-icon-pick></div>
@@ -6870,7 +6870,8 @@ class PlexCenterCardEditor extends HTMLElement {
         ${TRIG_HINT[id] ? `<div class="plce-group">Triggers</div><p class="plce-hint">${TRIG_HINT[id]}</p>${this._rmaTrigHtml(`b:${id}`, rmBtnTrig(o))}` : ''}
         <div class="plce-row plce-nowrap"><label class="lbl">Hold for</label><input type="number" min="0" max="10000" step="100" data-rmb="${id}|hold_ms" value="${esc(o.hold_ms ?? '')}"
           placeholder="${hold ? `${defHold} (the remote's)` : '0 (a tap)'}" style="width:9em"> ms</div>
-        ${RM_OPTIONAL.includes(id) ? `<label class="plce-check"><input type="checkbox" data-rmb="${id}|hidden"${o.hidden ? ' checked' : ''}>Hide this button</label>` : ''}`);
+        ${RM_OPTIONAL.includes(id) ? `<label class="plce-check"><input type="checkbox" data-rmb="${id}|hidden"${(o.hidden ?? RM_HIDDEN_DEFAULT.includes(id)) ? ' checked' : ''}>Hide this button</label>` : ''}
+        ${id === 'subs' ? '<p class="plce-hint">Hidden by default: the Plex app ignores the Subtitles key on the TVs tested. Use Navigate to reach the player\'s own subtitle menu.</p>' : ''}`);
     };
     const scr = Array.isArray(this._config.remote_auto_screens) ? this._config.remote_auto_screens : [];
     const atvs = Array.isArray(this._config.remote_auto_tvs) ? this._config.remote_auto_tvs : [];
@@ -7552,7 +7553,8 @@ class PlexCenterCardEditor extends HTMLElement {
     all('[data-rowtextclear]', (b) => b.addEventListener('click', () => { for (const k of ROW_TEXT_KEYS) delete this._config[k]; this._emit(); this._render(); }));
     const setRmb = (id, f, v) => {
       const all2 = { ...(this._rmEd().remote_buttons || {}) }, o = { ...(all2[id] || {}) };
-      if (v === '' || v === false || v == null) delete o[f]; else o[f] = f === 'hold_ms' ? Math.max(0, Number(v)) : v;
+      if (f === 'hidden') { if (v === RM_HIDDEN_DEFAULT.includes(id)) delete o.hidden; else o.hidden = v; }   // its default: not written
+      else if (v === '' || v === false || v == null) delete o[f]; else o[f] = f === 'hold_ms' ? Math.max(0, Number(v)) : v;
       if (Object.keys(o).length) all2[id] = o; else delete all2[id];
       this._rmEdSet('remote_buttons', Object.keys(all2).length ? all2 : undefined);
       this._emit(); this._render();
@@ -7824,6 +7826,8 @@ const RM_TOOLS = ['next', 'nav', 'subs', 'info'];
 const RM_SLOT = Object.fromEntries(RM_SLOTS.map((x) => [x[0], x]));
 /** Buttons that can be hidden (the rest are the remote itself). */
 const RM_OPTIONAL = ['intermission', 'endshow', 'sleep', ...RM_TOOLS];
+/** Hidden unless turned on: the Plex app ignores the Subtitles key (CAPTIONS) on the tested TVs (2026-11-29). */
+const RM_HIDDEN_DEFAULT = ['subs'];
 const ROW_TEXT_KEYS = ['title_text', 'line1_text', 'line2_text', 'line3_text', 'line4_text', 'line5_text'];
 /** The Remote's settings each TV can have its own of (remote_tvs[tv]); the rest are the same on every TV. */
 const RM_PER_TV = ['remote_buttons', 'remote_addl', 'remote_lights', 'remote_extra', 'remote_lights_popup'];
@@ -8221,7 +8225,7 @@ Object.assign(PlexCenterCard.prototype, {
     const holdMs = own.hold_ms !== undefined && own.hold_ms !== '' ? Number(own.hold_ms) : hold ? Number(cfg(this._c, 'remote_hold_ms')) : 0;
     const trigd = ['intermission', 'endshow', 'sleep'].includes(id);
     return { id, label: own.label ?? label, sub: own.sub ?? sub, ownSub: own.sub !== undefined, icon: own.icon || icon, also: trigd ? '' : own.also || '',
-      hold: Math.max(0, holdMs || 0), hidden: !!own.hidden, ...(trigd ? { acts: rmActs(this._hass, rmBtnTrig(own)) } : {}) };
+      hold: Math.max(0, holdMs || 0), hidden: own.hidden ?? RM_HIDDEN_DEFAULT.includes(id), ...(trigd ? { acts: rmActs(this._hass, rmBtnTrig(own)) } : {}) };
   },
   /** The remote TV's Additional Buttons, each with what it uses now (in use and there), whether it's lit, its hold. */
   /** The remote TV's Additional Buttons, each with what it does now: its triggers in use (and there) by what they do

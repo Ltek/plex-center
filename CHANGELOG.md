@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.30.184
+
+- **Showtime Remote: Subtitles is hidden by default.** The Plex app ignores the Subtitles key (`CAPTIONS`) through the Android TV Remote, ADB and Plex Center on the TVs tested; Navigate reaches the player's own subtitle menu. Turn it back on in Showtime Remote → Buttons → Subtitles. (An Audio track key was planned, but the Plex app ignores that key too, so it isn't added.)
+
 ## v2026.11.29.183
 
 Needs a Home Assistant restart (the integration changed).

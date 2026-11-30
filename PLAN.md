@@ -127,7 +127,7 @@ Not planned: management of the library, Plex sign-in, notifications (automations
 ### Roadmap from 2026-11-29 (TV tests and the Showtime Remote)
 
 Next build:
-- **Audio track** key on the Showtime Remote (`MEDIA_AUDIO_TRACK`): tools row and the Navigate pad.
+- ~~Audio track key~~: dropped. The Plex app ignores `MEDIA_AUDIO_TRACK` (and `CAPTIONS`) through every route (SHIELD, 11-29). Subtitles is hidden by default (.184).
 - **Auto wake / sleep through the Android TV Remote first** (`media_player.turn_on` / `turn_off`): fastest both ways
   on the SHIELD (by the first check, ~2.4 s); then PiPup's sleep key (3.0 s) / ADB (calls 3.9–5.8 s). PiPup's wakeup is
   slow (7.7 s). Never PiPup's `turn_off`.
@@ -135,6 +135,12 @@ Next build:
 - **Failed actions in Plex Center's log, all of them:** the card writes a failure Home Assistant rejected before Plex
   Center saw it (the Subtitles error after an update without a restart) into Plex Center's log.
 - **Restart warning:** the card says "Restart Home Assistant" when the integration's version is older than the card's.
+
+- **Seek per TV:** the SHIELD's seek is exact with the Android TV Remote's presses (4 runs within 4 s): set
+  Theater → Commands → Seek → Android TV Remote (the user's setting). The TCL's isn't (20–175 s off).
+- **Long seeks with a D-pad hold, then presses:** holds move steadily (about 50 s + 55 s per second held, measured
+  up to 4 s). After the 8 s / 15 s holds are measured (Seek card), seek = one hold to get close, read the position,
+  then 10 s presses to finish. Much faster than 180 presses for 30 minutes.
 
 To decide / check with the user:
 - ~~`start_room: false` also skips a TV's own Room power / Room status entity~~ (done in .183, for tests).
