@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.11.30.184
+// Version: v2026.11.30.185
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.11.30.184';
+const BUILD_NUMBER = 'v2026.11.30.185';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -578,6 +578,7 @@ const DEFAULTS = {
   surprise_icon: 'mdi:auto-fix',
   surprise_label: 'Surprise me',
   surprise_countdown: true,
+  surprise_countdown_s: 10,
   lock: false,
   now_playing: 'auto',
   watching_tvs: 'all',
@@ -1812,6 +1813,13 @@ const CARD_CSS = `
 .plc.phone .plc-np.mini .plc-np-in { grid-template-columns: auto minmax(0, 1fr) auto; padding: 8px 12px; gap: 10px; }
 .plc.phone .plc-np.mini .plc-np-art { width: 40px; }
 .plc.phone .plc-np.mini .plc-big { font-size: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plc-ask { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.plc-ask-in { width: min(380px, 100%); box-sizing: border-box; display: grid; justify-items: center; gap: 8px; text-align: center; padding: 20px 18px 16px; border-radius: 16px;
+  background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.plc-ask-in > ha-icon { --mdc-icon-size: 40px; color: var(--plc-a); }
+.plc-ask-in > b { font-size: 1.15em; }
+.plc-ask-in > p { margin: 0; opacity: .8; line-height: 1.4; }
+.plc-ask-in .plc-btns { width: 100%; justify-content: center; }
 .plc-sheet { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
 .plc.tablet .plc-sheet { align-items: center; }
 .plc-sheet-in { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; background: var(--card-background-color, var(--ha-card-background, #1c1c1c));
@@ -4527,7 +4535,12 @@ Object.assign(PlexCenterCard.prototype, {
     if (!tv || !it?.key) return;
     if (tv === 'local') { this._openLocal(it.type === 'episode' ? it.key : it.key); return; }
     const what = it.type === 'episode' ? `${it.show || ''} S${it.season}E${it.episode}` : (it.show || it.title);
-    // Easy AV Control: the room off → Plex Center turns it on first (which activity: asked when several use this TV)
+    // the TV's own Room power off: ask before turning the room on
+    if (tv.power_entity && !opts.confirmed) {
+      const st = this._hass?.states?.[tv.power_entity];
+      if (st && st.state !== String(tv.power_on || 'on') && !(await this._askPower(tvLabel(tv), what))) return;
+    }
+    // Easy AV Control: the room off → ask, then Plex Center turns it on first (which activity: asked when several use this TV)
     let activity = opts.activity, room = null;
     const info = !tv.power_entity && !tv.status_entity ? await this._avInfoFor(tv.id) : null;
     if (info?.room && info.play_turns_on !== false) {
@@ -4535,9 +4548,9 @@ Object.assign(PlexCenterCard.prototype, {
       const on = st === 'active' && info.activities.some((a) => a.id === this._avView?.activity);
       if (!on) {
         if (activity === undefined && st && st !== 'starting' && info.activities.length > 1) {
-          activity = await this._avPick(info, `Turn on ${info.name} with`);
+          activity = await this._avPick(info, `${info.name} is off. Power on with…`);   // the pick is the confirmation
           if (activity === undefined) return;
-        }
+        } else if (!opts.confirmed && st !== 'starting' && !(await this._askPower(info.name, what))) return;
         room = info;
         this._avPlayItem = { it, mode, activity, tv: tv.id };
         if (page) { this._v.avOpen = true; this._v.avHidden = null; this._avOnView(this._avView); }
@@ -4552,6 +4565,24 @@ Object.assign(PlexCenterCard.prototype, {
     }
     catch (e) { this._toast(`Could not start: ${e?.message || e}`); }
     finally { stop(); }
+  },
+  /** "The Theater is off: power on and start …?" Resolves true for Power on and play, false for Cancel. */
+  _askPower(name, what) {
+    return this._ask({ icon: 'mdi:power', title: `${name} is off`, text: `Power on ${name} and start ${what}?`, yes: 'Power on and play' });
+  },
+  _ask({ icon, title, text, yes, no = 'Cancel' }) {
+    this._askEnd(false);
+    return new Promise((resolve) => {
+      this._askDone = resolve;
+      this._root.querySelector('.plc-sheet-slot').insertAdjacentHTML('afterend', `<div class="plc-ask" data-askno><div class="plc-ask-in" role="alertdialog" aria-label="${esc(title)}">
+        <ha-icon icon="${esc(icon)}"></ha-icon><b>${esc(title)}</b><p>${esc(text)}</p>
+        <div class="plc-btns"><button class="plc-btn" data-askno>${esc(no)}</button><button class="plc-btn main" data-askyes>${esc(yes)}</button></div></div></div>`);
+      this._root.querySelector('[data-askyes]')?.focus?.({ preventScroll: true });
+    });
+  },
+  _askEnd(v) {
+    this._root?.querySelector('.plc-ask')?.remove();
+    const d = this._askDone; this._askDone = null; d?.(v);
   },
   /** While a TV's room (theater) starts, show its progress ("Theater: starting · 3 / 7"). Returns a stop function. */
   _roomWatch(tv) {
@@ -4762,16 +4793,22 @@ Object.assign(PlexCenterCard.prototype, {
       <button class="plc-btn" data-close-sheet>Close</button></div>`, null, false);
   },
 
+  /** Surprise me: a random pick in a popup. The countdown (on by default, 10 s) picks again when it ends, until
+   *  cancelled; it never plays anything. Only Play now plays. The room's power is never touched here. */
   async _surprise() {
     const lib = this._libKey() || this._libraries()[0]?.key;
     if (!lib) return;
+    const before = this._sheetItem?.key;
     let it;
-    try { it = await ws(this._hass, 'random', { tv: this._tv().id, library: lib }); } catch (e) { this._toast(e?.message || e); return; }
+    try {
+      it = await ws(this._hass, 'random', { tv: this._tv().id, library: lib });
+      if (it && before != null && String(it.key) === String(before)) it = (await ws(this._hass, 'random', { tv: this._tv().id, library: lib })) || it;   // not the same one twice
+    } catch (e) { this._toast(e?.message || e); return; }
     if (!it) { this._toast('Nothing to pick from.'); return; }
-    const TOTAL = 5000, C = 2 * Math.PI * 26;
+    const TOTAL = Math.max(3, Number(cfg(this._c, 'surprise_countdown_s')) || 10) * 1000, C = 2 * Math.PI * 26;
     const countdown = cfg(this._c, 'surprise_countdown') !== false;
     let left = TOTAL;
-    const ring = !countdown ? '' : `<button class="plc-ring" data-surprisecancel title="Cancel the countdown"><svg viewBox="0 0 60 60"><circle class="bg" cx="30" cy="30" r="26"></circle>
+    const ring = !countdown ? '' : `<button class="plc-ring" data-surprisecancel title="Cancel the countdown (it picks something else when it ends)"><svg viewBox="0 0 60 60"><circle class="bg" cx="30" cy="30" r="26"></circle>
       <circle class="fg" cx="30" cy="30" r="26" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="0"></circle></svg><span class="plc-ring-t"><span class="plc-ring-n">${TOTAL / 1000}</span><span class="plc-ring-c">Cancel</span></span></button>`;
     const paint = () => this._sheet(this._infoHtml({ ...this._infoHead(it, `Surprise · ${it.type === 'show' ? 'TV show' : it.type === 'episode' ? 'Episode' : 'Movie'}`), cls: 'plc-cq', close: 'data-close-sheet', overlay: ring,
       body: `<div class="plc-meta">${esc([it.year, it.content_rating, (it.genres || []).join(', ')].filter(Boolean).join(' · '))}</div>
@@ -4786,7 +4823,7 @@ Object.assign(PlexCenterCard.prototype, {
       const r = this._root.querySelector('.plc-ring');
       if (!r) { clearInterval(this._count); return; }
       left -= TICK;
-      if (left <= 0) { clearInterval(this._count); this._closeSheet(); this._play(it, it.type === 'show' ? 'next' : 'play'); return; }
+      if (left <= 0) { clearInterval(this._count); this._surprise(); return; }   // a new pick, never a play
       r.querySelector('.fg').setAttribute('stroke-dashoffset', (C * (1 - left / TOTAL)).toFixed(2));
       r.querySelector('.plc-ring-n').textContent = Math.ceil(left / 1000);
     }, TICK);
@@ -5320,6 +5357,11 @@ Object.assign(PlexCenterCard.prototype, {
   _onClick(e) {
     const t = (sel) => e.target.closest?.(sel);
     let el;
+    if (t('.plc-ask')) {   // the power-on confirmation
+      if (t('[data-askyes]')) this._askEnd(true);
+      else if ((el = t('[data-askno]')) && (e.target === el || el.tagName === 'BUTTON')) this._askEnd(false);
+      return;
+    }
     if (t('[data-rmroot]')) {   // the Showtime Remote
       if (t('[data-rmwake]')) { this._rmActive(); return; }   // blacked out: the first tap only wakes it
       this._rmActive();
@@ -5342,7 +5384,7 @@ Object.assign(PlexCenterCard.prototype, {
     if ((el = t('[data-avbtn]'))) { e.stopPropagation(); this._avPress(el); return; }
     if ((el = t('[data-avpick]'))) { e.stopPropagation(); const done = this._avPickDone; this._avPickDone = null; this._closeMenu?.(); done?.(el.dataset.avpick); return; }
     if (t('[data-avcancel]')) { const tv = this._tv(); this._avPlayItem = null; this._avPending = null; if (tv) ws(this._hass, 'av_pending', { tv: tv.id, cancel: true }).catch(() => {}); this._avPaint(); return; }
-    if (t('[data-avretry]')) { const p = this._avPlayItem; if (p) this._play(p.it, p.mode, { activity: p.activity, tv: this._tvs().find((x) => x.id === p.tv) }); else if (this._avView?.activity) this._avStart(this._avView.activity); return; }
+    if (t('[data-avretry]')) { const p = this._avPlayItem; if (p) this._play(p.it, p.mode, { activity: p.activity, confirmed: true, tv: this._tvs().find((x) => x.id === p.tv) }); else if (this._avView?.activity) this._avStart(this._avView.activity); return; }
     if ((el = t('[data-avstart]'))) { e.stopPropagation(); this._closeMenu?.(); this._avStart(el.dataset.avstart); return; }
     if (t('[data-avstop]')) { this._avStop(); return; }
     if (t('[data-avx]')) { const v = this._avView; this._v.avOpen = false; this._v.avFull = false; this._v.avHidden = v ? `${v.state}|${v.activity}` : null; this._npSig = null; this._renderNP(true); this._avBar(); return; }
@@ -6437,7 +6479,8 @@ class PlexCenterCardEditor extends HTMLElement {
         ${this._c('stagger_rotate') ? `${this._slider('stagger_gap', 'Time between sections', 1, 15, ' s')}<p class="plce-hint">${esc(this._staggerNote())}</p>` : ''}`)}
       ${this._sub('gd-surprise-me', 'Surprise me', `
         ${this._check('surprise', 'Surprise me button')}
-        ${this._c('surprise') ? `${this._check('surprise_countdown', 'Countdown: plays the pick after 5 seconds unless cancelled')}
+        ${this._c('surprise') ? `${this._check('surprise_countdown', 'Countdown: picks something else when it ends, unless cancelled (it never plays by itself)')}
+          ${this._c('surprise_countdown') ? this._slider('surprise_countdown_s', 'Countdown time', 3, 60, ' s') : ''}
           ${this._select('surprise_style', 'Surprise me shows', [['icon', 'Icon only'], ['both', 'Icon and text'], ['text', 'Text only']])}
           ${this._c('surprise_style') !== 'icon' ? this._text('surprise_label', 'Text', DEFAULTS.surprise_label) : ''}
           ${this._c('surprise_style') !== 'text' ? `<div class="plce-row"><label class="lbl">Icon</label><plce-icon-pick data-icon="surprise_icon" value="${esc(this._c('surprise_icon'))}"></plce-icon-pick></div>` : ''}` : ''}

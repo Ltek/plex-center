@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.30.185
+
+- **Playing while the room is off asks first.** When a TV's room (its own Room power, or its Easy AV Control room) is off, every Play (Play now, Resume, Restart, a calendar or Up next play, the remote's Next episode) opens a popup: "Theater is off. Power on Theater and start …?" with **Power on and play** and **Cancel**. With several Easy AV activities, the activity menu is the question. Before, Play turned the room on straight away.
+- **Surprise me never plays by itself, and never touches the power.** Its countdown now picks something else when it ends and starts again, until you tap Cancel; only Play now plays. The countdown is on by default and lasts 10 seconds (was 5); set it under Surprise me → Countdown time (3–60 s). Fixes: with the Theater off, Surprise me's countdown played the pick, which turned the Theater on and covered the pane with the room's start-up.
+
 ## v2026.11.30.184
 
 - **Showtime Remote: Subtitles is hidden by default.** The Plex app ignores the Subtitles key (`CAPTIONS`) through the Android TV Remote, ADB and Plex Center on the TVs tested; Navigate reaches the player's own subtitle menu. Turn it back on in Showtime Remote → Buttons → Subtitles. (An Audio track key was planned, but the Plex app ignores that key too, so it isn't added.)
