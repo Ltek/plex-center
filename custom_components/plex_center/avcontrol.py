@@ -142,6 +142,35 @@ def _find(hass: HomeAssistant, info: dict[str, Any]) -> Any:
     return next((c for c in _coordinators(hass) if c.entry.entry_id == info.get("entry_id") and info.get("room") in c.rooms), None)
 
 
+PICTURE_WAIT_S = 90   # after the room is on: how long Play waits for its Picture ready (the JVC: about 39 s)
+
+
+async def wait_picture(hass: HomeAssistant, info: dict[str, Any], *, poll: float = 0.5,
+                       limit: float = PICTURE_WAIT_S) -> str:
+    """The room just turned on: wait until its Picture ready says every device that counts shows its picture
+    (Easy AV Control turns active when its steps end, before a projector has warmed up). Only before Play presses
+    play: later drops (a projector re-syncing) don't matter. Returns a line for the Play's log entry."""
+    import asyncio  # noqa: PLC0415
+    import time  # noqa: PLC0415
+    coord = _find(hass, info)
+    if coord is None or not hasattr(coord, "picture_ready"):
+        return "Picture ready: not checked (this Easy AV Control has no Picture ready; update it)"
+    t0, room = time.monotonic(), info["room"]
+    first = coord.picture_ready(room)
+    if not first.get("devices"):
+        return "Picture ready: nothing to wait for (no device in the activity counts)"
+    if first.get("ready"):
+        return "Picture ready: already on"
+    last = first
+    while time.monotonic() - t0 < limit:
+        await asyncio.sleep(poll)
+        last = coord.picture_ready(room)
+        if last.get("ready"):
+            return f"Picture ready after {time.monotonic() - t0:.1f} s ({', '.join(last.get('devices') or [])})"
+    return (f"Picture ready: still waiting for {', '.join(last.get('waiting') or []) or '?'} after {int(limit)} s, "
+            "played anyway")
+
+
 def applies(hass: HomeAssistant, tv: dict[str, Any]) -> dict[str, Any] | None:
     """The TV's room when Play should turn it on: Easy AV Control has one for the TV, Play turning it on isn't switched
     off, and the TV has no room hook of its own (Room power / status entities win)."""

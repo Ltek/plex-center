@@ -136,3 +136,23 @@ async def test_play_when_ready(hass: HomeAssistant) -> None:
     with patch("asyncio.sleep", fast), pytest.raises(HomeAssistantError):
         await play.start(hass, tv, {"key": "1", "type": "movie", "link": "plex://libraries/6d60735f617529a9a566eff288ef0f94d063ff80/movie/x/1"})
     assert calls == []
+
+
+async def test_wait_picture(hass: HomeAssistant) -> None:
+    """After the room is on, Play waits for its Picture ready (the JVC warming up), up to a limit."""
+    c = _Coord({"theater": THEATER})
+    hass.data[avcontrol.AV_DOMAIN] = {"e1": c}
+    info = {"entry_id": "e1", "room": "theater"}
+    seq = [{"ready": False, "devices": ["JVC"], "waiting": ["JVC"]}] * 3 + [{"ready": True, "devices": ["JVC"], "waiting": []}]
+    c.picture_ready = lambda room: seq.pop(0) if len(seq) > 1 else seq[0]
+    line = await avcontrol.wait_picture(hass, info, poll=0)
+    assert line.startswith("Picture ready after ") and line.endswith("s (JVC)"), line
+    c.picture_ready = lambda room: {"ready": True, "devices": ["JVC"], "waiting": []}
+    assert await avcontrol.wait_picture(hass, info, poll=0) == "Picture ready: already on"
+    c.picture_ready = lambda room: {"ready": False, "devices": [], "waiting": []}
+    assert "nothing to wait for" in await avcontrol.wait_picture(hass, info, poll=0)
+    c.picture_ready = lambda room: {"ready": False, "devices": ["JVC"], "waiting": ["JVC"]}
+    line = await avcontrol.wait_picture(hass, info, poll=0.01, limit=0.05)
+    assert "still waiting for JVC" in line and "played anyway" in line, line
+    del c.picture_ready
+    assert "update it" in await avcontrol.wait_picture(hass, info, poll=0)

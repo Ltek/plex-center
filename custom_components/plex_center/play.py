@@ -313,6 +313,7 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
             steps.mark(f"Easy AV Control {av.get('name') or av.get('room')} turned on")
             await _players_back(hass, tv)
             steps.mark("players back")
+            steps.mark(await avcontrol.wait_picture(hass, av))
         route = route_for(hass, tv)
         if route is None:
             raise HomeAssistantError(f"{tv.get(TV_NAME) or 'This TV'} has no usable player (PiPup, ADB or Plex)")

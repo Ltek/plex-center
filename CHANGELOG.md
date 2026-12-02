@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.02.189
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Play waits for the picture after turning the room on.** Easy AV Control's room turns active when its steps end, before the projector has warmed up (the JVC: about 39 s, the room: about 13 s), so a show started with nobody seeing its first half minute. Now, after Play turns an Easy AV Control room on, it waits for the room's **Picture ready** (every device that counts shows its picture), up to 90 s, then presses play. Only before pressing play: a later drop (the projector re-syncing) changes nothing. The Play's log entry says how long it waited, or that it played anyway after 90 s and for which device. Needs Easy AV Control 2026.12.02.47 or later (an older one: no wait, and the log says so).
+
 ## v2026.12.02.188
 
 Needs a Home Assistant restart (the integration changed).
