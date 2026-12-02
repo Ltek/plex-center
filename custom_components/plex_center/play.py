@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import voluptuous as vol
@@ -122,6 +123,27 @@ async def ensure_ready(hass: HomeAssistant, tv: dict[str, Any], *, poll: float =
     st = hass.states.get(tv[TV_STATUS])
     raise HomeAssistantError(f"{_name(tv)} isn't ready after {int(wait)} s ({tv[TV_STATUS]} is {st.state if st else 'missing'}, "
                              f"waiting for {tv.get(TV_READY) or 'on'})")
+
+
+async def _players_back(hass: HomeAssistant, tv: dict[str, Any]) -> None:
+    """The room just came on: up to 30 s for the TV's players, PiPup first when the TV has one (right after waking,
+    ADB is there before PiPup, and its Start over is a guess at the screen)."""
+    from .tvs import pipup_ready  # noqa: PLC0415
+    for _ in range(60):
+        if (pipup_ready(hass, tv.get(TV_PIPUP)) if tv.get(TV_PIPUP) else route_for(hass, tv) is not None):
+            return
+        await asyncio.sleep(0.5)
+
+
+async def _adb_tapped(hass: HomeAssistant, adb: str, shell: str) -> bool:
+    """Run a tap command through ADB and read its answer ("tapped" / "none")."""
+    try:
+        await _svc(hass, "androidtv", "adb_command", {"command": shell}, adb)
+    except HomeAssistantError:
+        return False
+    st = hass.states.get(adb)
+    out = str((st.attributes if st else {}).get("adb_response") or "")
+    return "tapped" in out
 
 
 def _room_plan(hass: HomeAssistant, tv: dict[str, Any], av: dict[str, Any] | None, start_room: bool) -> str:
@@ -253,8 +275,11 @@ async def open_app(hass: HomeAssistant, tv: dict[str, Any], rec: dict[str, Any])
 
 
 async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], mode: str = "play",
-                activity: str | None = None, start_room: bool = True, back_first: bool = True) -> str:
+                activity: str | None = None, start_room: bool = True, back_first: bool = True,
+                from_start: Callable[[], Awaitable[None]] | None = None) -> str:
     """Start an item on a TV. mode: play (Watch / Resume) | restart (Start over). Returns the route used.
+    from_start (restart): sets the item's saved position on the Plex server to 0, used when the page has no Start
+    over button to press (Watch / OK would resume a partly watched title otherwise).
     With an Easy AV Control room (and no room hook of its own), the room is turned on first: `activity` picks which
     (else the only / default one that uses the TV); start_room=False skips it.
     start_room=False also leaves the TV's own Room power / Room status entity alone (for tests: only the TV plays).
@@ -268,10 +293,7 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
     _LOGGER.info("Play on %s: room %s", _name(tv), _room_plan(hass, tv, av, start_room))
     if av and await avcontrol.ensure_on(hass, tv, av, item.get("title") or "", activity):
         _LOGGER.info("Play on %s: Easy AV Control room %s is on", _name(tv), av.get("name") or av.get("room"))
-        for _ in range(60):   # the room just came on: up to 30 s for the TV's players to be there
-            if route_for(hass, tv) is not None:
-                break
-            await asyncio.sleep(0.5)
+        await _players_back(hass, tv)
     route = route_for(hass, tv)
     if route is None:
         raise HomeAssistantError(f"{tv.get(TV_NAME) or 'This TV'} has no usable player (PiPup, ADB or Plex)")
@@ -282,8 +304,12 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
     steps = Steps(tv, f"{item.get('title') or item.get('key')} ({mode}, route {route})")
     try:
         if (tv.get(TV_POWER) or tv.get(TV_STATUS)) and start_room:
+            was = room_ready(hass, tv)
             await ensure_ready(hass, tv)   # a room (theater) first: its power entity, then wait for its status
             steps.mark("room ready")
+            if was is False:
+                await _players_back(hass, tv)
+                route = route_for(hass, tv) or route
         elif tv.get(TV_POWER) or tv.get(TV_STATUS):
             steps.mark("room left as it is (start_room off)")
         if route == "plex":
@@ -363,6 +389,9 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
                     # Or the title isn't partly watched any more (played to its end: only Watch shows): Watch.
                     if mode == "restart" and "not on screen" not in str(err) and "didn't open" not in str(err) \
                             and ("404" in str(err) or "not found" in str(err).lower()):
+                        if from_start and item.get("offset"):   # partly watched: Watch would resume, so 0 first
+                            await from_start()
+                            steps.mark("no Start over button: position set to 0, then Watch")
                         await launch_retry(BTN_WATCH)
                     elif mode == "restart" and "didn't open" in str(err) and not item.get("offset"):
                         steps.mark("no Play from start button: Watch")
@@ -381,8 +410,21 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
             steps.mark("ADB open the title")
             await asyncio.sleep(7)
             if mode == "restart":
-                await cmd(f"{_tap(BTN_RESTART)} | grep -q tapped || input keyevent KEYCODE_DPAD_CENTER")
-                steps.mark("wait 7 s + ADB press Start over")
+                tapped = False
+                for n in range(4):   # the page can be slow right after the TV woke: look for the button again
+                    tapped = await _adb_tapped(hass, adb, _tap(BTN_RESTART))
+                    if tapped:
+                        break
+                    await asyncio.sleep(2.5)
+                if tapped:
+                    steps.mark(f"wait 7 s + ADB press Start over (try {n + 1})")
+                else:
+                    if from_start:
+                        await from_start()   # OK presses Resume / Watch: from the start because the position is 0 now
+                    await cmd("input keyevent KEYCODE_DPAD_CENTER")
+                    steps.mark("no Start over button: position set to 0, OK" if from_start else "no Start over button: OK")
+                    _LOGGER.info("Start over on %s: no Start over button on the page%s", _name(tv),
+                                 ", so the saved position was set to 0 and Watch pressed" if from_start else ", so OK was pressed")
             else:
                 await cmd("input keyevent KEYCODE_DPAD_CENTER")
                 steps.mark("wait 7 s + ADB press OK")

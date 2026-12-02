@@ -791,3 +791,56 @@ async def test_play_logs_what_it_does_about_the_room(hass, calls):
     assert "Play on Theater: room own Room power switch.theater_power is off" in text, text
     assert "Play on Theater: room left alone (start_room off)" in text, text
     assert "Play on Den: room none (no Room power entity, and Easy AV Control isn't set up)" in text, text
+
+
+async def test_adb_start_over_looks_for_the_button_again_then_resets_the_position(hass, calls):
+    """Right after waking, the page is slow: the Start over tap is tried again; with no button at all, the saved
+    position is set to 0 first, so OK (Resume / Watch) plays from the start."""
+    cmds, answers = [], []
+
+    async def adb_cmd(call):
+        cmds.append(call.data["command"])
+        if "uiautomator" in call.data["command"]:
+            hass.states.async_set("media_player.adb", "idle", {"adb_response": answers.pop(0) if answers else "none"})
+    hass.services.async_register("androidtv", "adb_command", adb_cmd)
+    hass.states.async_set("media_player.adb", "idle")
+    tv = {"name": "Theater", "adb": "media_player.adb"}
+    reset = AsyncMock()
+    with patch("custom_components.plex_center.play.asyncio.sleep", AsyncMock()):
+        answers[:] = ["none", "none", "tapped"]
+        await play.start(hass, tv, {**MOVIE, "offset": 900}, "restart", from_start=reset)
+        assert sum("uiautomator" in c for c in cmds) == 3 and not reset.called, "found on the third look: tapped"
+        assert not any(c == "input keyevent KEYCODE_DPAD_CENTER" for c in cmds), "no OK after the tap"
+        cmds.clear(); answers[:] = []
+        await play.start(hass, tv, {**MOVIE, "offset": 900}, "restart", from_start=reset)
+        assert sum("uiautomator" in c for c in cmds) == 4 and reset.await_count == 1, "never found: position set to 0"
+        assert cmds[-1] == "input keyevent KEYCODE_DPAD_CENTER", "then OK"
+
+
+async def test_pipup_start_over_without_the_button_resets_a_partly_watched_title(hass, calls):
+    _pip(hass)
+    hass.data["no_restart"] = True
+    reset = AsyncMock()
+    await play.start(hass, {"name": "LR", "pipup": "media_player.pip"}, {**MOVIE, "offset": 900}, "restart", from_start=reset)
+    assert reset.await_count == 1 and calls[-1][2].get("click") == "action-button-watch", "0 first, then Watch"
+
+
+async def test_after_the_room_comes_on_pipup_is_waited_for(hass, calls):
+    """The room was off: ADB is back before PiPup, but Play waits for PiPup (its Start over finds the button)."""
+    hass.states.async_set("media_player.pip", "off", {"click_service": True, "click_packages": ["com.plexapp.android"]})
+    hass.states.async_set("media_player.adb", "idle")
+    hass.states.async_set("sensor.theater", "off")
+    tv = {"name": "Theater", "pipup": "media_player.pip", "adb": "media_player.adb", "status_entity": "sensor.theater"}
+
+    async def ready(_hass, _tv, **_kw):
+        hass.states.async_set("sensor.theater", "on")
+    slept = []
+
+    async def nap(sec):
+        slept.append(sec)
+        if len(slept) == 3:
+            _pip(hass)   # PiPup is back a moment later
+    with patch("custom_components.plex_center.play.ensure_ready", ready), \
+            patch("custom_components.plex_center.play.asyncio.sleep", nap):
+        assert await play.start(hass, tv, MOVIE, "restart") == "pipup"
+    assert calls[-1][1] == "launch_app" and calls[-1][2]["click"] == "action-button-watchFromStart"

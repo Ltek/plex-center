@@ -1,10 +1,16 @@
 # Changelog
 
+## v2026.12.02.187
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Start over starts over when the room was off.** Right after a room (Easy AV Control or Room power / status) turns on, ADB is back before PiPup, so Play used ADB, whose Start over looked for the button once and otherwise pressed OK, which resumes. Now Play waits up to 30 s for PiPup after the room comes on; ADB looks for the Start over button four times; and when a page has no Start over button, Plex Center first sets the title's saved position to 0 on the Plex server, so Watch / OK plays from the start.
+
 ## v2026.12.02.186
 
 Needs a Home Assistant restart (the integration changed).
 
-- **Play says in Home Assistant's log what it did about the room.** Every Play writes one line (info level, no debug logging needed), for example "Play on Theater: room Easy AV Control Theater is idle; activities for this TV: movie", "own Room power … is off", or why no room was found. So a Play that turned on only the TV and not the system shows the reason.
+- **Play says in Home Assistant's log what it did about the room.** Every Play writes one line at info level (Home Assistant shows it once `custom_components.plex_center` is set to info, in the raw log), for example "Play on Theater: room Easy AV Control Theater is idle; activities for this TV: movie", "own Room power … is off", or why no room was found. So a Play that turned on only the TV and not the system shows the reason.
 
 ## v2026.11.30.185
 

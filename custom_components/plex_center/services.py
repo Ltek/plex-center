@@ -147,8 +147,15 @@ def async_register(hass: HomeAssistant) -> None:
         item = await _resolve(hass, entry, tv, call.data.get("key"), call.data.get("title"), call.data["mode"])
         if call.data.get("offset") is not None and call.data["mode"] != "restart":
             await _resume_at(hass, entry, tv, item, call.data["offset"])
-        await start(hass, tv, item, "restart" if call.data["mode"] == "restart" else "play",
-                    activity=call.data.get("activity"), start_room=call.data["start_room"])
+        restart = call.data["mode"] == "restart"
+
+        async def from_start() -> None:   # no Start over button on the page: Watch / OK then plays from the start
+            def run(server):
+                server.fetchItem(int(item["key"])).updateProgress(0, state="stopped")
+            await entry.runtime_data.conn.async_call(tv.get(TV_USER), run)
+            item["offset"] = 0
+        await start(hass, tv, item, "restart" if restart else "play", activity=call.data.get("activity"),
+                    start_room=call.data["start_room"], from_start=from_start if restart and item.get("offset") else None)
 
     async def ctl(call: ServiceCall) -> None:
         _entry, tv = find_tv(hass, call.data["tv"])
