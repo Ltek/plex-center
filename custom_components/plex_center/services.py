@@ -160,6 +160,9 @@ def async_register(hass: HomeAssistant) -> None:
     async def ctl(call: ServiceCall) -> None:
         _entry, tv = find_tv(hass, call.data["tv"])
         await control(hass, tv, call.data["action"], call.data.get("value"))
+        if call.data["action"] in ("power_on", "power_off"):   # the important ones; keys and seeks would flood the log
+            from .eventlog import action  # noqa: PLC0415
+            action(hass, tv, "TV power on" if call.data["action"] == "power_on" else "TV power off", "sent")
 
     async def mark(call: ServiceCall) -> None:
         entry, tv = find_tv(hass, call.data["tv"])
@@ -220,9 +223,11 @@ def async_register(hass: HomeAssistant) -> None:
     async def room_power(call: ServiceCall) -> None:
         """The TV's own Room power entity on / off (TVs in an Easy AV Control room use that integration instead)."""
         from .play import set_room  # noqa: PLC0415
+        from .eventlog import action  # noqa: PLC0415
         _entry, tv = find_tv(hass, call.data["tv"])
         if not await set_room(hass, tv, call.data["on"]):
             raise HomeAssistantError(f"{tv.get('name')} has no Room power entity that can turn it {'on' if call.data['on'] else 'off'}")
+        action(hass, tv, f"Room power {'on' if call.data['on'] else 'off'}", f"{tv.get('power_entity')} set {'on' if call.data['on'] else 'off'}")
     hass.services.async_register(DOMAIN, "room_power", _logged(hass, "room power", room_power), schema=ROOM_POWER_SCHEMA)
 
     async def demo_status(call: ServiceCall) -> ServiceResponse:
@@ -279,6 +284,10 @@ def async_register(hass: HomeAssistant) -> None:
         """Turn the TV (and its room) off after `minutes`, or when what's playing ends (`after`); neither cancels."""
         from .sleep import start as sleep_start  # noqa: PLC0415
 
+        from .eventlog import action  # noqa: PLC0415
         _entry, tv = find_tv(hass, call.data["tv"])
         sleep_start(hass, tv, call.data["minutes"], call.data["after"], run=call.data.get("run") or [])
+        m, after, run = call.data["minutes"], call.data["after"], call.data.get("run") or []
+        action(hass, tv, "Sleep timer", ("set: when what's playing ends" if after else f"set: {m} min" if m else "cancelled")
+               + (f", then {len(run)} trigger(s)" if (m or after) and run else ""))
     hass.services.async_register(DOMAIN, "sleep_timer", _logged(hass, "sleep timer", sleep_timer), schema=SLEEP_SCHEMA)

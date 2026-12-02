@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.02.187
+// Version: v2026.12.02.188
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.02.187';
+const BUILD_NUMBER = 'v2026.12.02.188';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -5854,7 +5854,7 @@ const EDITOR_CSS = `
         .plce-reset:hover { color: var(--ltek-c-icon-hover); }
         .plce-reset ha-icon { --mdc-icon-size: var(--ltek-icon-sm); }
         .plce-list { display: flex; flex-direction: column; gap: var(--ltek-sp-2); }
-        .plce-log.error .plce-item-h ha-icon { color: var(--error-color, #db4437); } .plce-log.info .plce-item-h ha-icon { color: var(--info-color, #039be5); }
+        .plce-log.error .plce-item-h ha-icon { color: var(--error-color, #db4437); } .plce-log.action .plce-item-h ha-icon { color: var(--success-color, #43a047); } .plce-log.info .plce-item-h ha-icon { color: var(--info-color, #039be5); }
         .plce-item { display: flex; flex-direction: column; gap: var(--ltek-sp-1); padding: var(--ltek-sp-2) var(--ltek-sp-3);
           background: var(--ltek-c-surface-raised); border-radius: var(--ltek-r-card); }
         .plce-item-h { display: flex; align-items: center; gap: var(--ltek-sp-2); }
@@ -7192,23 +7192,24 @@ class PlexCenterCardEditor extends HTMLElement {
         <button class="plce-chip reset" data-rowtextclear><ha-icon icon="mdi:delete-outline"></ha-icon>Clear the old row text</button>`) : ''}`;
   }
 
-  /** Plex Center's log: commands a TV didn't take, why, and what to do (newest first). */
+  /** Plex Center's log: what Plex Center did (each Play and its steps, power, sleep timers), commands a TV didn't
+   *  take, why, and what to do (newest first). */
   _logBody() {
     if (!this._logs) return '<p class="plce-hint">Loading…</p>';
     if (this._logs.error) return `<p class="plce-hint">${esc(this._logs.error)} (restart Home Assistant after updating Plex Center).</p>`;
     const when = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const rows = this._logs.list.map((e) => `<div class="plce-item plce-log ${e.level}"><div class="plce-item-h">
-        <ha-icon icon="mdi:${e.level === 'info' ? 'information-outline' : 'alert-circle-outline'}"></ha-icon>
+        <ha-icon icon="mdi:${e.level === 'action' ? 'check-circle-outline' : e.level === 'info' ? 'information-outline' : 'alert-circle-outline'}"></ha-icon>
         <span class="plce-name">${esc(e.tv)} · ${esc(e.action)}</span><span class="plce-badge">${esc(when(e.last))}${e.count > 1 ? ` · ×${e.count}` : ''}</span></div>
         <p class="plce-hint" style="margin:0">${esc(e.message)}</p>
         ${e.handled ? `<p class="plce-hint" style="margin:0"><b>Worked around:</b> ${esc(e.handled)}</p>` : ''}
         ${e.cause ? `<p class="plce-hint" style="margin:0"><b>Why:</b> ${esc(e.cause)}</p><p class="plce-hint" style="margin:0"><b>Fix:</b> ${esc(e.fix)}</p>` : ''}</div>`).join('');
     const lv = this._logs.level || 'error', ha = this._logs.ha || { errors: true, info: false }, has = this._logs.list.length;
-    return `<p class="plce-hint">Commands a TV didn't take, why, and what to do. Kept across restarts (the last 100), below.</p>
+    return `<p class="plce-hint">What Plex Center did (every Play with each step and its time, the room and TV turned on / off, sleep timers), commands a TV didn't take, why, and what to do. Kept across restarts (the last 100), below.</p>
       <div class="plce-chiprow"><span class="plce-chiplbl">This log</span>
-        <button class="plce-pick${lv === 'error' ? ' on' : ''}" data-loglevel="error">Errors</button>
-        <button class="plce-pick${lv === 'info' ? ' on' : ''}" data-loglevel="info">Errors and info</button></div>
-      <p class="plce-hint">Info adds the times Plex Center worked around a refusal (Back pressed with ADB, a seek done with skip keys) and the Demos timing notes.</p>
+        <button class="plce-pick${lv === 'error' ? ' on' : ''}" data-loglevel="error">Actions and errors</button>
+        <button class="plce-pick${lv === 'info' ? ' on' : ''}" data-loglevel="info">Also workarounds</button></div>
+      <p class="plce-hint">Actions are always kept. Also workarounds adds the times Plex Center worked around a refusal (Back pressed with ADB, a seek done with skip keys) and the Demos timing notes.</p>
       <div class="plce-chiprow"><span class="plce-chiplbl">Home Assistant's log</span>
         <button class="plce-pick${ha.errors ? ' on' : ''}" data-loghaerrors="${ha.errors ? '0' : '1'}">${ha.errors ? '✓ ' : ''}Errors</button>
         <button class="plce-pick${ha.info ? ' on' : ''}" data-loghainfo="${ha.info ? '0' : '1'}">${ha.info ? '✓ ' : ''}Info</button></div>

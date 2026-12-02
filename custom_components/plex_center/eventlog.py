@@ -160,6 +160,19 @@ def clear(hass: HomeAssistant) -> None:
     _save_later(hass)
 
 
+def action(hass: HomeAssistant, tv: dict[str, Any] | None, what: str, detail: str, *, ok: bool = True) -> dict[str, Any]:
+    """Note an important action (a Play and each of its steps, the room or the TV turned on / off, a sleep timer).
+    Always kept in Plex Center's log, whatever its level: this log is where to look, not Home Assistant's."""
+    name = (tv or {}).get(TV_NAME) or "Plex Center"
+    now = time.time()
+    _LOGGER.debug("Plex Center: %s: %s: %s", name, what, detail)
+    e = {"at": now, "last": now, "count": 1, "tv": name, "action": what, "message": detail, "cause": "", "fix": "",
+         "handled": "", "level": "action" if ok else "error", "players": {}}
+    entries(hass).append(e)
+    _save_later(hass)
+    return e
+
+
 def record(hass: HomeAssistant, tv: dict[str, Any] | None, action: str, err: Exception | str, *, handled: str = "") -> dict[str, Any]:
     """Note a command the TV didn't take. `handled`: what Plex Center did instead (then it's not an error)."""
     msg = str(err) or err.__class__.__name__

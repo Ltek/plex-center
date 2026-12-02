@@ -116,3 +116,14 @@ def test_home_assistant_log_options_apart_from_this_log(hass):
     assert any(r.levelno == logging.INFO and "worked 3" in r.message for r in caplog.records), "...but still in Home Assistant's log"
     lg.removeHandler(h)
     lg.setLevel(old)
+
+
+async def test_actions_are_kept_at_every_level(hass):
+    from custom_components.plex_center import eventlog
+    eventlog.set_level(hass, "error")
+    e = eventlog.action(hass, {"name": "Theater"}, "Sleep timer", "set: 30 min")
+    assert e["level"] == "action" and eventlog.entries(hass)[-1] is e
+    eventlog.set_level(hass, "error")   # dropping the info entries keeps the actions
+    assert any(x["action"] == "Sleep timer" for x in eventlog.entries(hass))
+    eventlog.action(hass, {"name": "Theater"}, "Play Dune (Play)", "x · FAILED after 3 s: no", ok=False)
+    assert eventlog.entries(hass)[-1]["level"] == "error"

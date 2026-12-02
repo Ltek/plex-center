@@ -29,13 +29,25 @@ class Steps:
 
     def __init__(self, tv: dict[str, Any], what: str) -> None:
         self.name, self.t0 = tv.get(TV_NAME) or tv.get("id") or "TV", time.monotonic()
-        self.t = self.t0
+        self.t, self.tv, self.what, self.lines = self.t0, tv, what, []
         _LOGGER.debug("plex_center play on %s: start %s", self.name, what)
 
     def mark(self, step: str) -> None:
         now = time.monotonic()
         _LOGGER.debug("plex_center play on %s: %-34s %5.1f s  (total %5.1f s)", self.name, step, now - self.t, now - self.t0)
+        self.lines.append(f"{step} ({now - self.t:.1f} s)")
         self.t = now
+
+    def note(self, line: str) -> None:
+        """A line for Plex Center's log without a time (what was decided)."""
+        self.lines.append(line)
+
+    def log(self, hass: HomeAssistant, err: Exception | None = None) -> None:
+        """One entry in Plex Center's log for the whole Play: every step, and the total."""
+        from .eventlog import action  # noqa: PLC0415
+        total = time.monotonic() - self.t0
+        end = f"FAILED after {total:.0f} s: {err}" if err else f"done in {total:.0f} s"
+        action(hass, self.tv, f"Play {self.what}", " · ".join([*self.lines, end]), ok=err is None)
 
 
 def _tap(button: str) -> str:
@@ -144,6 +156,9 @@ async def _adb_tapped(hass: HomeAssistant, adb: str, shell: str) -> bool:
     st = hass.states.get(adb)
     out = str((st.attributes if st else {}).get("adb_response") or "")
     return "tapped" in out
+
+
+ROUTE_NAMES = {"pipup": "PiPup", "open": "PiPup (open the page only)", "adb": "ADB", "plex": "the Plex player"}
 
 
 def _room_plan(hass: HomeAssistant, tv: dict[str, Any], av: dict[str, Any] | None, start_room: bool) -> str:
@@ -289,19 +304,25 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
     if not link or not SAFE_LINK.match(link):
         raise HomeAssistantError("This title has no Plex link")
     from . import avcontrol  # noqa: PLC0415
-    av = avcontrol.applies(hass, tv) if start_room else None
-    _LOGGER.info("Play on %s: room %s", _name(tv), _room_plan(hass, tv, av, start_room))
-    if av and await avcontrol.ensure_on(hass, tv, av, item.get("title") or "", activity):
-        _LOGGER.info("Play on %s: Easy AV Control room %s is on", _name(tv), av.get("name") or av.get("room"))
-        await _players_back(hass, tv)
-    route = route_for(hass, tv)
-    if route is None:
-        raise HomeAssistantError(f"{tv.get(TV_NAME) or 'This TV'} has no usable player (PiPup, ADB or Plex)")
+    label = {"restart": "Start over"}.get(mode, "Resume" if item.get("offset") else "Play")
+    steps = Steps(tv, f"{item.get('title') or item.get('key')} ({label})")
+    try:
+        av = avcontrol.applies(hass, tv) if start_room else None
+        steps.note(f"Room: {_room_plan(hass, tv, av, start_room)}")
+        if av and await avcontrol.ensure_on(hass, tv, av, item.get("title") or "", activity):
+            steps.mark(f"Easy AV Control {av.get('name') or av.get('room')} turned on")
+            await _players_back(hass, tv)
+            steps.mark("players back")
+        route = route_for(hass, tv)
+        if route is None:
+            raise HomeAssistantError(f"{tv.get(TV_NAME) or 'This TV'} has no usable player (PiPup, ADB or Plex)")
+    except Exception as err:
+        steps.log(hass, err)
+        raise
     key = tv.get(TV_PIPUP) or tv.get(TV_ADB) or tv.get(TV_PLEX)
     if key in _BUSY:
         raise HomeAssistantError("Still starting the last title on this TV")
     _BUSY.add(key)
-    steps = Steps(tv, f"{item.get('title') or item.get('key')} ({mode}, route {route})")
     try:
         if (tv.get(TV_POWER) or tv.get(TV_STATUS)) and start_room:
             was = room_ready(hass, tv)
@@ -310,8 +331,8 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
             if was is False:
                 await _players_back(hass, tv)
                 route = route_for(hass, tv) or route
-        elif tv.get(TV_POWER) or tv.get(TV_STATUS):
-            steps.mark("room left as it is (start_room off)")
+                steps.mark("players back")
+        steps.note(f"Route: {ROUTE_NAMES.get(route, route)}")
         if route == "plex":
             payload = {"plex_key": int(item["key"]), **({"username": tv[TV_USER]} if tv.get(TV_USER) else {}),
                        **({"offset": 0} if mode == "restart" else {"resume": True})}
@@ -423,8 +444,6 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
                         await from_start()   # OK presses Resume / Watch: from the start because the position is 0 now
                     await cmd("input keyevent KEYCODE_DPAD_CENTER")
                     steps.mark("no Start over button: position set to 0, OK" if from_start else "no Start over button: OK")
-                    _LOGGER.info("Start over on %s: no Start over button on the page%s", _name(tv),
-                                 ", so the saved position was set to 0 and Watch pressed" if from_start else ", so OK was pressed")
             else:
                 await cmd("input keyevent KEYCODE_DPAD_CENTER")
                 steps.mark("wait 7 s + ADB press OK")
@@ -434,8 +453,11 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
                     steps.mark("wait 10 s, not playing: OK again")
                 else:
                     steps.mark("wait 10 s: playing")
-        steps.mark("done")
+        steps.log(hass)
         return route
+    except Exception as err:
+        steps.log(hass, err)
+        raise
     finally:
         _BUSY.discard(key)
 

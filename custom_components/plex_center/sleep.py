@@ -48,6 +48,8 @@ async def _fire(hass: HomeAssistant, tv: dict[str, Any]) -> None:
     try:
         await power_off(hass, tv)
         _LOGGER.info("Plex Center: sleep timer turned %s off", tv.get(TV_NAME))
+        from .eventlog import action  # noqa: PLC0415
+        action(hass, tv, "Sleep timer", "ended: " + (f"{len(rec.get('run') or [])} trigger(s) run, " if rec.get("run") else "") + "turned off")
     except Exception as err:  # noqa: BLE001 - say so in the log
         record(hass, tv, "sleep timer", err)
 

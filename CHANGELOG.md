@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.02.188
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Plex Center's log records what Plex Center did**, not only what failed (editor → Apps & devices → Log). Every Play is one entry: what it did about the room (Easy AV Control, Room power, or why there was none), the route, each step with its time, and the total, or where it failed. Also the room and the TV turned on / off, and sleep timers set, cancelled and ended. These entries are always kept, at either level; the level choice is now **Actions and errors** or **Also workarounds**. The room line added to Home Assistant's log in v2026.12.02.186 is gone: this log is the place to look.
+
 ## v2026.12.02.187
 
 Needs a Home Assistant restart (the integration changed).

@@ -48,24 +48,27 @@ async def test_pipup_play_and_restart_fallback(hass, calls):
     assert [c[2].get("click") for c in calls[-2:]] == ["action-button-watchFromStart", "action-button-watch"]
 
 
-async def test_play_logs_each_step(hass, calls):
-    import logging
-    got = []
+async def test_play_writes_one_entry_in_plex_centers_log(hass, calls):
+    """Each Play is one entry in Plex Center's own log (kept even at the Errors level): room, route, steps, total."""
+    from custom_components.plex_center import eventlog
+    _pip(hass)
+    await play.start(hass, {"name": "LR", "pipup": "media_player.pip"}, {**MOVIE, "title": "Dune"})
+    e = eventlog.entries(hass)[-1]
+    assert e["level"] == "action" and e["tv"] == "LR" and e["action"] == "Play Dune (Play)", e
+    m = e["message"]
+    assert m.startswith("Room: none") and "Route: PiPup" in m and "PiPup open + press watch (" in m and m.endswith(" s"), m
+    assert "done in" in m
 
-    class H(logging.Handler):
-        def emit(self, record):
-            got.append(record.getMessage())
-    log = logging.getLogger("custom_components.plex_center.play")
-    h, old = H(), log.level
-    log.addHandler(h); log.setLevel(logging.DEBUG)
-    try:
-        _pip(hass)
-        await play.start(hass, {"name": "LR", "pipup": "media_player.pip"}, MOVIE)
-    finally:
-        log.removeHandler(h); log.setLevel(old)
-    lines = [m for m in got if "plex_center play on LR" in m]
-    assert "start" in lines[0] and "route pipup" in lines[0]
-    assert any("PiPup open + press watch" in x and "total" in x for x in lines) and "done" in lines[-1]
+
+async def test_a_failed_play_is_an_error_entry_with_its_steps(hass, calls):
+    from custom_components.plex_center import eventlog
+    _pip(hass)
+    hass.data["not_on_screen"] = 5
+    with patch("custom_components.plex_center.play.asyncio.sleep", AsyncMock()), pytest.raises(HomeAssistantError):
+        await play.start(hass, {"name": "LR", "pipup": "media_player.pip"}, {**MOVIE, "title": "Dune"}, "restart")
+    e = eventlog.entries(hass)[-1]
+    assert e["level"] == "error" and e["action"] == "Play Dune (Start over)" and "FAILED after" in e["message"], e
+    assert "Home (screensaver?), then retry" in e["message"]
 
 
 async def test_pipup_sends_back_first_when_playing(hass, calls):
@@ -768,29 +771,18 @@ async def test_start_room_off_leaves_the_rooms_own_power_alone(hass, calls):
 
 
 async def test_play_logs_what_it_does_about_the_room(hass, calls):
-    import logging
-    lines = []
-
-    class Grab(logging.Handler):
-        def emit(self, record):
-            lines.append(record.getMessage())
-    log = logging.getLogger("custom_components.plex_center.play")
-    h, old = Grab(level=logging.INFO), log.level
-    log.addHandler(h); log.setLevel(logging.INFO)
-    try:
-        _pip(hass)
-        hass.states.async_set("switch.theater_power", "off")
-        tv = {"name": "Theater", "pipup": "media_player.pip", "power_entity": "switch.theater_power"}
-        with patch("custom_components.plex_center.play.ensure_ready", AsyncMock()):
-            await play.start(hass, tv, MOVIE)
-            await play.start(hass, tv, MOVIE, start_room=False)
-            await play.start(hass, {"name": "Den", "pipup": "media_player.pip"}, MOVIE)
-    finally:
-        log.removeHandler(h); log.setLevel(old)
-    text = "\n".join(lines)
-    assert "Play on Theater: room own Room power switch.theater_power is off" in text, text
-    assert "Play on Theater: room left alone (start_room off)" in text, text
-    assert "Play on Den: room none (no Room power entity, and Easy AV Control isn't set up)" in text, text
+    from custom_components.plex_center import eventlog
+    _pip(hass)
+    hass.states.async_set("switch.theater_power", "off")
+    tv = {"name": "Theater", "pipup": "media_player.pip", "power_entity": "switch.theater_power"}
+    with patch("custom_components.plex_center.play.ensure_ready", AsyncMock()):
+        await play.start(hass, tv, MOVIE)
+        await play.start(hass, tv, MOVIE, start_room=False)
+        await play.start(hass, {"name": "Den", "pipup": "media_player.pip"}, MOVIE)
+    got = [e["message"] for e in list(eventlog.entries(hass))[-3:]]
+    assert got[0].startswith("Room: own Room power switch.theater_power is off") and "room ready (" in got[0], got[0]
+    assert got[1].startswith("Room: left alone (start_room off)"), got[1]
+    assert got[2].startswith("Room: none (no Room power entity, and Easy AV Control isn't set up)"), got[2]
 
 
 async def test_adb_start_over_looks_for_the_button_again_then_resets_the_position(hass, calls):
