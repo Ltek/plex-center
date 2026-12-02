@@ -124,6 +124,33 @@ async def ensure_ready(hass: HomeAssistant, tv: dict[str, Any], *, poll: float =
                              f"waiting for {tv.get(TV_READY) or 'on'})")
 
 
+def _room_plan(hass: HomeAssistant, tv: dict[str, Any], av: dict[str, Any] | None, start_room: bool) -> str:
+    """What Play does about the room, for the log (so "it didn't turn the system on" can be told apart)."""
+    ent, status = tv.get(TV_POWER), tv.get(TV_STATUS)
+    if not start_room:
+        return "left alone (start_room off)"
+    if ent or status:
+        st = hass.states.get(ent or "")
+        return (f"own Room power {ent or '—'} is {st.state if st else 'missing'}"
+                + (f", Room status {status}" if status else "") + " (Easy AV Control isn't used: the TV's own Room power wins)")
+    if av:
+        from . import avcontrol  # noqa: PLC0415
+        coord = avcontrol._find(hass, av)
+        rt = coord.runtime(av["room"]) if coord else None
+        acts = ", ".join(a["id"] for a in av.get("activities") or [])
+        return (f"Easy AV Control {av.get('name') or av['room']} is {getattr(rt, 'state', 'not found')}"
+                f"{' (' + str(rt.activity) + ')' if getattr(rt, 'activity', None) else ''}; activities for this TV: {acts or 'none'}")
+    from . import avcontrol  # noqa: PLC0415
+    info = avcontrol.room_for(hass, tv)
+    if tv.get(avcontrol.TV_AV_PLAY) is False:
+        return "not turned on (Play turns the room on is off for this TV)"
+    if not info.get("available"):
+        return "none (no Room power entity, and Easy AV Control isn't set up)"
+    if info.get("candidates"):
+        return "none: several Easy AV rooms match this TV (" + ", ".join(c["name"] for c in info["candidates"]) + "): pick one in the TV's settings"
+    return f"none: no Easy AV Control room uses this TV's players (how: {info.get('how') or 'devices / area'})"
+
+
 def _room_error(hass: HomeAssistant, tv: dict[str, Any]) -> str:
     """The reason a room gives for a failed start (an `error` / `reason` attribute, e.g. AV Scenes' sensor)."""
     st = hass.states.get(tv.get(TV_STATUS) or "")
@@ -238,7 +265,9 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
         raise HomeAssistantError("This title has no Plex link")
     from . import avcontrol  # noqa: PLC0415
     av = avcontrol.applies(hass, tv) if start_room else None
+    _LOGGER.info("Play on %s: room %s", _name(tv), _room_plan(hass, tv, av, start_room))
     if av and await avcontrol.ensure_on(hass, tv, av, item.get("title") or "", activity):
+        _LOGGER.info("Play on %s: Easy AV Control room %s is on", _name(tv), av.get("name") or av.get("room"))
         for _ in range(60):   # the room just came on: up to 30 s for the TV's players to be there
             if route_for(hass, tv) is not None:
                 break

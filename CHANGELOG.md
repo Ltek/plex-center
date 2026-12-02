@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.02.186
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Play says in Home Assistant's log what it did about the room.** Every Play writes one line (info level, no debug logging needed), for example "Play on Theater: room Easy AV Control Theater is idle; activities for this TV: movie", "own Room power … is off", or why no room was found. So a Play that turned on only the TV and not the system shows the reason.
+
 ## v2026.11.30.185
 
 - **Playing while the room is off asks first.** When a TV's room (its own Room power, or its Easy AV Control room) is off, every Play (Play now, Resume, Restart, a calendar or Up next play, the remote's Next episode) opens a popup: "Theater is off. Power on Theater and start …?" with **Power on and play** and **Cancel**. With several Easy AV activities, the activity menu is the question. Before, Play turned the room on straight away.

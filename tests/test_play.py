@@ -765,3 +765,29 @@ async def test_start_room_off_leaves_the_rooms_own_power_alone(hass, calls):
         assert not ready.called, "start_room off: the room's power entity is left alone"
         await play.start(hass, tv, MOVIE)
         assert ready.called, "default: the room first"
+
+
+async def test_play_logs_what_it_does_about_the_room(hass, calls):
+    import logging
+    lines = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            lines.append(record.getMessage())
+    log = logging.getLogger("custom_components.plex_center.play")
+    h, old = Grab(level=logging.INFO), log.level
+    log.addHandler(h); log.setLevel(logging.INFO)
+    try:
+        _pip(hass)
+        hass.states.async_set("switch.theater_power", "off")
+        tv = {"name": "Theater", "pipup": "media_player.pip", "power_entity": "switch.theater_power"}
+        with patch("custom_components.plex_center.play.ensure_ready", AsyncMock()):
+            await play.start(hass, tv, MOVIE)
+            await play.start(hass, tv, MOVIE, start_room=False)
+            await play.start(hass, {"name": "Den", "pipup": "media_player.pip"}, MOVIE)
+    finally:
+        log.removeHandler(h); log.setLevel(old)
+    text = "\n".join(lines)
+    assert "Play on Theater: room own Room power switch.theater_power is off" in text, text
+    assert "Play on Theater: room left alone (start_room off)" in text, text
+    assert "Play on Den: room none (no Room power entity, and Easy AV Control isn't set up)" in text, text
