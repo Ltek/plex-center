@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.03.193
+// Version: v2026.12.03.194
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.03.193';
+const BUILD_NUMBER = 'v2026.12.03.194';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -5938,7 +5938,9 @@ const EDITOR_CSS = `
         .plce-tvrow:first-child { border-top-color: transparent; }
         .plce-tvrow > .plce-check { flex: 1 1 auto; min-width: 0; margin: 0; }
         .plce-tvrow > .plce-act { margin-left: auto; padding: 6px; }
-        .plce-tvedit { border: 1px solid var(--accent-color, var(--ltek-c-accent)); border-radius: var(--ltek-r-ctrl); padding: var(--ltek-sp-3) var(--ltek-sp-4); margin: 0 0 var(--ltek-sp-2); }
+        .plce-tvedit { border-top: 1px solid var(--divider-color, #333); padding: var(--ltek-sp-2) 0 var(--ltek-sp-3); }
+        .plce-tvname { flex: 1 1 auto; min-width: 0; padding: 8px 0; color: var(--primary-text-color); }
+        .plce-tvrow > .plce-badge { flex: none; }
         .plce-sub[data-panel="find"] > summary ha-icon:not(.chev) { --mdc-icon-size: 18px; }
         .plce-findbar { display: flex; align-items: center; gap: var(--ltek-sp-2); flex-wrap: wrap; }
         .plce-findbar > ha-icon { color: var(--ltek-c-icon); --mdc-icon-size: 20px; }
@@ -5946,6 +5948,7 @@ const EDITOR_CSS = `
         .plce-onlychg { margin: 0; white-space: nowrap; }
         .plce-finds { display: flex; flex-direction: column; gap: 2px; margin-top: var(--ltek-sp-2); max-height: 360px; overflow-y: auto; }
         .plce-finds:empty { display: none; }
+        .plce-epicks { margin: 0 0 var(--ltek-sp-2); max-height: 260px; border: 1px solid var(--divider-color, #444); border-radius: 8px; padding: 2px; }
         .plce-find-hit { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 6px 8px; border: none; border-radius: 6px; background: none; color: var(--primary-text-color); cursor: pointer; font: inherit; }
         .plce-find-hit:hover, .plce-find-hit:focus-visible { background: var(--secondary-background-color, rgba(255,255,255,.06)); }
         .plce-find-hit span { font-size: .85em; color: var(--secondary-text-color); }
@@ -5981,6 +5984,8 @@ const INTEGRATION_USES = {
 const DEVICE_INTEGRATIONS = { pipup: 'pipup', androidtv: 'adb', androidtv_remote: 'remote', plex: 'plex_client', cast: 'cast', easy_av_control: 'av' };
 /** A TV's settings, each a flat sub-panel (TVs → the pencil). */
 const TV_PARTS = [['players', 'Players'], ['commands', 'Command mappings'], ['options', 'Playback Command Options']];
+/** A TV's automations, each a flat sub-panel (Automations → the pencil). */
+const AUTO_PARTS = [['credits', 'At the credits'], ['intro', 'At the intro'], ['markers', 'Markers'], ['power', 'System Power On/Off']];
 /** Settings that only show once another is on: [their label, the key that shows them]. Search finds them and says so. */
 const FIND_HIDDEN = [['Countdown time', 'surprise_countdown'], ['Surprise me shows', 'surprise'], ['Play: hold for', 'hold_play']];
 const REVEAL_KEYS = new Set(['calendar', 'watching_resume', 'hold_play', 'np_auto_close', 'np_volume', 'watching_home', 'watching_cal', 'watching_lib', 'watching_coll_home', 'watching_coll_cal', 'watching_coll_lib', 'page_style', ...PAGE_ALL.filter((k) => !/_px$|_blur$|_spread$|_opacity$|_width$|_x$|_y$|radius|height|gap/.test(k)), ...SCREENS.flatMap(([sc]) => [`${sc}_header`, `${sc}_now_playing`]), 'up_next', 'tv_label', 'surprise', 'surprise_style', 'fit_screen', ...SCREENS.map(([sc]) => `home_fill_${sc}`), 'layout', 'image_style', 'now_playing', 'tv_picker', 'lock', 'client_choice', 'card_shadow']);
@@ -6092,8 +6097,8 @@ class PlexCenterCardEditor extends HTMLElement {
     const out = [], box = document.createElement('div');
     this._finding = true;
     try {
-      box.innerHTML = (this._conf?.tvs || []).filter((t) => t.id !== this._tvEdit)
-        .map((t) => `<div data-findtv="${esc(t.id)}">${this._tvSettings(t)}</div>`).join('');
+      box.innerHTML = (this._conf?.tvs || []).map((t) => `${t.id !== this._tvEdit ? `<div data-findtv="${esc(t.id)}" data-findkind="tvs">${this._tvSettings(t)}</div>` : ''}${
+        t.id !== this._autoEdit ? `<div data-findtv="${esc(t.id)}" data-findkind="auto">${this._autoSettings(t)}</div>` : ''}`).join('');
     } finally { this._finding = false; }
     const tvName = (id) => (this._conf?.tvs || []).find((t) => t.id === id)?.name || id;
     const title = (d) => (d.querySelector(':scope > summary')?.textContent || '').replace(/\s+/g, ' ').trim();
@@ -6105,8 +6110,9 @@ class PlexCenterCardEditor extends HTMLElement {
         const ctl = l.matches('.lbl') ? l.parentElement.querySelector('input, select, textarea') : l.querySelector('input, select');
         const panels = [], names = [];
         for (let d = l.closest('details[data-panel]'); d; d = d.parentElement?.closest('details[data-panel]')) { panels.unshift(d.dataset.panel); names.unshift(title(d)); }
-        const tv = tvId || l.closest('[data-findtv]')?.dataset.findtv;
-        if (tv && !panels.includes('tvs')) { panels.unshift('tvs'); names.unshift('TVs', tvName(tv)); }
+        const holder = l.closest('[data-findtv]'), tv = tvId || holder?.dataset.findtv;
+        const kind = holder?.dataset.findkind || 'tvs', top = kind === 'auto' ? 'automations' : 'tvs';
+        if (tv && !panels.includes(top)) { panels.unshift(top); names.unshift(kind === 'auto' ? 'Automations' : 'TVs', tvName(tv)); }
         else if (tv) names.splice(1, 0, tvName(tv));
         const at = l.matches('.lbl') ? l.parentElement : l, hint = at?.nextElementSibling;
         let group = '', above = '';
@@ -6118,7 +6124,7 @@ class PlexCenterCardEditor extends HTMLElement {
         if (group) names.push(group);
         const sel = ctl ? ['data-key', 'data-tvset', 'data-cmdmap', 'data-sid'].map((a) => ctl.hasAttribute(a) ? `[${a}="${String(ctl.getAttribute(a)).replace(/["\\]/g, '\\$&')}"]` : '').find(Boolean) : '';
         out.push({ label, where: [...prefix, ...names].filter(Boolean).join(' › '), hint: `${hint?.matches?.('.plce-hint') ? hint.textContent : ''} ${above}`,
-          panels, tv, sel, changed: this._findChanged(ctl, tv) });
+          panels, tv, kind: tv ? kind : null, sel, changed: this._findChanged(ctl, tv) });
       });
     };
     read(this, [], null);
@@ -6168,11 +6174,48 @@ class PlexCenterCardEditor extends HTMLElement {
     if (this._findQ || this._findChg) this._findPaint();
     if (this._flash) this._flashRow();
   }
+  /** Entity fields: type to filter, the matches listed under the field (like Search settings), tap one to pick it.
+   *  Replaces the browser's own suggestion popup, which doesn't work well on phones. The choices come from the
+   *  field's datalist. */
+  _wireEntPick() {
+    this.querySelectorAll('input[list]').forEach((inp) => {
+      const id = inp.getAttribute('list');
+      inp.removeAttribute('list'); inp.dataset.epick = id; inp.setAttribute('autocomplete', 'off');
+      if (inp.disabled) return;
+      let box = null;
+      const close = () => { box?.remove(); box = null; };
+      const show = () => {
+        const dl = this.querySelector(`datalist#${CSS?.escape ? CSS.escape(id) : id}`);
+        const opts = [...(dl?.options || [])].map((o) => [o.value, (o.textContent || '').trim()]);
+        const words = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const hits = opts.filter(([v, n]) => v !== inp.value && words.every((w) => `${v} ${n}`.toLowerCase().includes(w)));
+        if (!box) {
+          box = document.createElement('div'); box.className = 'plce-finds plce-epicks'; box.setAttribute('role', 'listbox');
+          (inp.closest('.plce-row') || inp).after(box);
+          box.addEventListener('pointerdown', (e) => e.preventDefault());   // keep the field's focus
+          box.addEventListener('click', (e) => {
+            const b = e.target.closest?.('[data-epv]');
+            if (!b) return;
+            inp.value = b.dataset.epv; close();
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+        }
+        box.innerHTML = hits.length
+          ? hits.slice(0, 30).map(([v, n]) => `<button class="plce-find-hit" role="option" data-epv="${esc(v)}"><b>${esc(n || v)}</b><span>${esc(v)}</span></button>`).join('')
+            + (hits.length > 30 ? `<p class="plce-hint">${hits.length - 30} more: type more of the name.</p>` : '')
+          : `<p class="plce-hint">${opts.length ? 'Nothing matches. Type the entity id to use one not listed.' : 'Nothing found to pick: type the entity id.'}</p>`;
+      };
+      inp.addEventListener('focus', show);
+      inp.addEventListener('input', show);
+      inp.addEventListener('blur', () => setTimeout(close, 150));
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    });
+  }
   /** Open the sections that hold a setting, scroll to it and flash it. */
   _findGo(x) {
     for (const k of [...this._open]) if (!k.includes(':') && !k.startsWith('ly-') && !k.startsWith('ap-') && !k.startsWith('pg-') && k !== 'find') this._open.delete(k);
     for (const pnl of x.panels) this._open.add(pnl);
-    if (x.tv) this._tvEdit = x.tv;
+    if (x.tv && x.kind === 'auto') this._autoEdit = x.tv; else if (x.tv) this._tvEdit = x.tv;
     this._findQ = ''; this._flash = { ...x, until: Date.now() + 1800 }; this._render();
     this._flashRow()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }
@@ -6180,7 +6223,7 @@ class PlexCenterCardEditor extends HTMLElement {
   _flashRow() {
     const x = this._flash;
     if (!x || Date.now() > x.until) { this._flash = null; return null; }
-    const scope = x.tv ? this.querySelector(`[data-findtv="${x.tv}"]`) : this;
+    const scope = x.tv ? this.querySelector(`[data-findtv="${x.tv}"][data-findkind="${x.kind || 'tvs'}"]`) : this;
     const rowOf = (n) => n && (n.closest('.plce-row') || n.closest('label'));
     const el = (x.sel && rowOf(scope?.querySelector(x.sel))) ||
       rowOf([...(scope || this).querySelectorAll('label.plce-check, .plce-row > label.lbl')].find((l) => l.textContent.replace(/\s+/g, ' ').trim() === x.label));
@@ -6202,15 +6245,16 @@ class PlexCenterCardEditor extends HTMLElement {
         ${esc(t.name)} <span class="plce-badge ${reach(t) ? 'ok' : 'bad'}" title="${reach(t) ? 'Reachable' : 'No reachable player'}">${esc(routes[t.route] || 'no player')}</span><span class="plce-badge">${esc(t.user || 'owner')}</span></label>
         ${this._tvWarn(t) ? '<span class="plce-badge bad">check</span>' : ''}
         <button class="plce-act${open ? ' on' : ''}" data-tvedit="${esc(t.id)}" title="${open ? 'Close' : 'Edit'} ${esc(t.name)}'s settings"><ha-icon icon="mdi:pencil"></ha-icon></button></div>
-        ${open ? `<div class="plce-tvedit" data-findtv="${esc(t.id)}">${this._tvSettings(t)}</div>` : ''}`;
+        ${open ? `<div class="plce-tvedit" data-findtv="${esc(t.id)}" data-findkind="tvs">${this._tvSettings(t)}</div>` : ''}`;
     }).join('');
     return `<p class="plce-hint">Tick the TVs this card offers. The pencil opens a TV's settings: they're saved in the Plex Center integration, so they change every card, automation and voice command.
         ${this._hass?.user?.is_admin ? '' : ' Only an administrator can change them.'} Adding, finding and removing TVs: Settings → Devices &amp; services → Plex Center → Configure.</p>
+      <p class="plce-hint">At the credits, Skip intro, the marker popup and System Power On/Off are in <b>Automations</b>; the TV picker (its form, what it shows, the default TV) is in <b>Screens</b>.</p>
+      <div class="plce-chiprow"><button class="plce-pick" data-goto="automations"><ha-icon icon="mdi:robot-outline"></ha-icon>Automations</button><button class="plce-pick" data-goto="layout"><ha-icon icon="mdi:responsive"></ha-icon>Screens</button></div>
       ${this._err ? `<p class="plce-hint" style="color:var(--ltek-c-error)">${esc(this._err)}</p>` : ''}
       ${this._tvErr ? `<p class="plce-hint" style="color:var(--ltek-c-error)">${esc(this._tvErr)}</p>` : ''}
       <div class="plce-tvlist">${rows || '<p class="plce-hint">No TVs yet.</p>'}</div>
-      ${this._tvLists()}
-      <p class="plce-hint">The TV picker (its form, what it shows, the default TV) is in <b>Screens</b>. <button class="plce-pick" data-goto="layout"><ha-icon icon="mdi:responsive"></ha-icon>Screens</button></p>`;
+      ${this._tvLists()}`;
   }
 
   /** A TV's settings (the integration's): its players and their state, volume, room, skip sizes. Admins edit them. */
@@ -6283,18 +6327,17 @@ class PlexCenterCardEditor extends HTMLElement {
     const cur = (t.settings || {}).av_room || '';
     const found = got.room ? `found: ${got.name} (${{ devices: 'an activity uses this TV', area: 'same area', picked: 'picked here' }[got.how] || got.how})` : got.candidates?.length ? `several rooms match (${got.candidates.map((c) => c.name).join(', ')}): pick one` : got.how === 'off' ? 'off' : 'none found';
     const opts = [['', `Find it by itself`], ['none', 'None (no Activity button)'], ...(got.rooms || []).map((r) => [r.id, r.name])];
-    return `<div class="plce-group">Easy AV Control</div>
+    return `<div class="plce-group">Easy AV Control Activity (integration installed)</div>
       <div class="plce-row plce-nowrap"><label class="lbl">Room</label><select data-tvset="${esc(t.id)}|av_room"${dis}>${opts.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       <p class="plce-hint">${esc(found)}${got.room ? ` · activities: ${esc(got.activities.map((a) => a.name).join(', ') || 'none')}` : ''}. The Activity button offers only the activities that use this TV.</p>
       ${got.room ? `<label class="plce-check"><input type="checkbox" data-tvset="${esc(t.id)}|av_play"${(t.settings || {}).av_play === false ? '' : ' checked'}${dis}>Play turns the room on (then plays once it's on)</label>
-      ${(t.settings || {}).power_entity || (t.settings || {}).status_entity ? '<p class="plce-hint">This TV has a Room power / status of its own (below): Play uses that instead.</p>' : ''}` : ''}`;
+      ${(t.settings || {}).power_entity || (t.settings || {}).status_entity ? '<p class="plce-hint">This TV has Room Entities of its own (below): Play uses those instead.</p>' : ''}` : ''}`;
   }
   _tvSettings(t) {
     const h = this._tvH(t), { txt } = h;
     const head = `${txt('name', 'Name', t.name)}${txt('plex_user', 'Plex user', 'server owner')}`;
     const parts = this._tvParts(t, h);
-    return head + TV_PARTS.map(([v, n]) => this._sub(`tvp:${t.id}:${v}`, n, parts[v])).join('')
-      + `<p class="plce-hint">At the credits, Skip intro, the marker popup and the room are in <b>Automations</b>. <button class="plce-pick" data-goto="automations"><ha-icon icon="mdi:robot-outline"></ha-icon>Automations</button></p>`;
+    return head + TV_PARTS.map(([v, n]) => this._sub(`tvp:${t.id}:${v}`, n, parts[v])).join('');
   }
   /** The field helpers of a TV's settings (saved in the integration; admins edit them). */
   _tvH(t) {
@@ -6319,9 +6362,22 @@ class PlexCenterCardEditor extends HTMLElement {
   _autoBody() {
     const tvs = this._conf?.tvs || [];
     if (!tvs.length) return '<p class="plce-hint">No TVs yet (TVs, under Apps &amp; devices).</p>';
-    return `<p class="plce-hint">What Plex Center does by itself on each TV: at the credits and the intro (Plex's markers), and with its room. Saved in the Plex Center integration, so they work with no Dashboard open.${this._hass?.user?.is_admin ? '' : ' Only an administrator can change them.'}</p>
-      ${tvs.map((t) => this._sub(`auto:${t.id}`, esc(t.name), this._tvParts(t, this._tvH(t)).auto)).join('')}
+    const rows = tvs.map((t) => {
+      const open = this._autoEdit === t.id, set = t.settings || {};
+      const on = [set.at_credits === 'pause' && 'Pause at the credits', set.at_credits === 'next' && 'Play next', set.credits_entity && 'Run at the credits',
+        set.skip_intro && 'Skip intro', set.marker_popup && 'Marker popup', (set.power_entity || set.status_entity) && 'Room Entities'].filter(Boolean);
+      return `<div class="plce-tvrow${open ? ' open' : ''}"><span class="plce-tvname">${esc(t.name)}</span>${on.map((x) => `<span class="plce-badge">${esc(x)}</span>`).join('')}
+        <button class="plce-act${open ? ' on' : ''}" data-autoedit="${esc(t.id)}" title="${open ? 'Close' : 'Edit'} ${esc(t.name)}'s automations"><ha-icon icon="mdi:pencil"></ha-icon></button></div>
+        ${open ? `<div class="plce-tvedit" data-findtv="${esc(t.id)}" data-findkind="auto">${this._autoSettings(t)}</div>` : ''}`;
+    }).join('');
+    return `<p class="plce-hint">What Plex Center does by itself on each TV: at the credits and the intro (Plex's markers), and powering its system on and off. Saved in the Plex Center integration, so they work with no Dashboard open.${this._hass?.user?.is_admin ? '' : ' Only an administrator can change them.'} The pencil opens a TV's.</p>
+      <div class="plce-tvlist">${rows}</div>
       ${this._sub('auto-found', 'Automations found', this._autoFoundBody())}`;
+  }
+  /** One TV's automations: flat sub-panels. */
+  _autoSettings(t) {
+    const a = this._tvParts(t, this._tvH(t)).auto;
+    return AUTO_PARTS.map(([v, n]) => this._sub(`aup:${t.id}:${v}`, n, a[v])).join('');
   }
   _autoFoundBody() {
     const a = this._autos;
@@ -6358,27 +6414,28 @@ class PlexCenterCardEditor extends HTMLElement {
       <div class="plce-group">Seeking with skip keys</div>
       <p class="plce-hint">When a TV's Plex app can't seek exactly (the SHIELD, the TCLs): how far one press goes in its Plex app (Plex: Settings → Player). A jump of 1–2 presses goes through the Android TV Remote; a seek sends every press in one ADB command.</p>
       ${num('skip_forward', 'Skip forward', 30)}${num('skip_back', 'Skip back', 10)}`,
-      auto: `<div class="plce-group">At the credits</div>
-      ${pick('at_credits', 'Action', [['', 'Nothing'], ['pause', 'Pause'], ['next', 'Play the next episode']])}
+      auto: {
+        credits: `      ${pick('at_credits', 'Action', [['', 'Nothing'], ['pause', 'Pause'], ['next', 'Play the next episode']])}
       ${set.at_credits === 'next' ? `${sec('next_after_s', 'After', 10, 1, 120)}<p class="plce-hint">Turn off Plex's own autoplay on this TV, or both start an episode (if Plex has moved on by then, Plex Center doesn't).</p>` : ''}
       ${sec('credits_offset', 'Offset', 0, -300, 300)}<p class="plce-hint">Seconds after (+) or before (−) the credits start, for the action and Run below. Pause only presses Pause when the Plex player and the server both say it plays.</p>
       <p class="plce-hint">Run: a scene or script at the credits too (with the offset above), for example to bring the lights up. Automations can also use the <code>plex_center_marker</code> event (every marker's start and end) or <code>plex_center_credits_started</code>.</p>
-      ${ent('credits_entity', 'Run', 'plce-dl-credits', 'scene or script')}
-      <div class="plce-group">At the intro</div>
-      ${chk('skip_intro', 'Skip the intro (once per episode)')}
+      ${ent('credits_entity', 'Run', 'plce-dl-credits', 'scene or script')}`,
+        intro: `      ${chk('skip_intro', 'Skip the intro (once per episode)')}
       ${set.skip_intro ? `${sec('intro_offset', 'Offset', 0, -30, 60)}<p class="plce-hint">Seconds after (+) or before (−) the intro starts. Not after a seek past it.</p>` : ''}
-      <div class="plce-group">Markers</div>
-      ${pick('marker_popup', 'Popup on the card', [['', 'Off'], ['all', 'On every Dashboard'], ['tv', 'Only on cards showing this TV'], ['admin', 'Administrators only']])}
+`,
+        markers: `      ${pick('marker_popup', 'Popup on the card', [['', 'Off'], ['all', 'On every Dashboard'], ['tv', 'Only on cards showing this TV'], ['admin', 'Administrators only']])}
       <p class="plce-hint">Each marker (intro, credits, final credits, commercial, start and end) and what a hook did, for testing. They're always in Plex Center's log (Info) and fire the <code>plex_center_marker</code> event. None of this runs while Demos plays on the TV.</p>
-      ${this._avSetting(t, dis)}
-      <div class="plce-group">Room (a theater with several devices)</div>
-      <p class="plce-hint">Without Easy AV Control: what turns the room on and off, and when it's ready.</p>
+`,
+        power: `${this._avSetting(t, dis)}
+      <div class="plce-group">Room Entities (when not using Easy AV Control)</div>
+      <p class="plce-hint">What turns the room on and off, and when it's ready. When set, these are used instead of Easy AV Control.</p>
       ${ent('power_entity', 'Room power', 'plce-dl-room')}
       ${room ? `${txt('power_on', 'Its on value', 'on')}${txt('power_off', 'Its off value', 'off')}` : ''}
       ${ent('status_entity', 'Room status', 'plce-dl-status')}
       ${room ? `${txt('ready_value', 'Ready value', 'on')}${txt('busy_value', 'Starting value', 'starting')}${txt('fail_value', 'Failure value', 'error')}
         ${num('ready_wait', 'Wait for ready', 120)}
         <label class="plce-check"><input type="checkbox" data-tvset="${esc(t.id)}|room_off"${set.room_off ? ' checked' : ''}${dis}>The room turns the TV off</label>` : ''}`,
+      },
     };
   }
   /** A TV's command mapping: per command, what Auto uses now, and an override (only the integrations it has). */
@@ -7981,8 +8038,10 @@ class PlexCenterCardEditor extends HTMLElement {
       history.pushState(null, '', `/config/automation/edit/${encodeURIComponent(b.dataset.autoopen)}`);
       window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
     }));
+    all('[data-autoedit]', (b) => b.addEventListener('click', (e) => { e.preventDefault(); const id = b.dataset.autoedit; this._autoEdit = this._autoEdit === id ? null : id; this._render(); }));
     all('[data-tvedit]', (b) => b.addEventListener('click', (e) => { e.preventDefault(); const id = b.dataset.tvedit; this._tvEdit = this._tvEdit === id ? null : id; this._render(); }));
     this._wireFind();
+    this._wireEntPick();
     all('[data-cmdmap]', (el) => el.addEventListener('change', () => {
       const [id, g] = el.dataset.cmdmap.split('|');
       const cur = Object.fromEntries(((this._cmdEd?.[id]?.commands) || []).filter((c) => c.set && c.set !== 'auto').map((c) => [c.id, c.set]));

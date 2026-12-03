@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.03.194
+
+- **Entity fields pick from a list under the field**, like Search settings: tap a field to see what fits it (name and entity id), type to filter, tap one to pick it. The browser's own suggestion popup is gone (it didn't work well on phones). Every entity field in the editor: TV players, volume player, Run at the credits, Room power / status, Demos' entities, the remote's Also run.
+- **Automations panel uses the TVs layout:** a row per TV with what's on (Pause at the credits, Play next, Skip intro, …) and a pencil; the pencil opens that TV's **At the credits**, **At the intro**, **Markers** and **System Power On/Off** as flat sub-panels.
+- **System Power On/Off** holds *Easy AV Control Activity (integration installed)* and *Room Entities (when not using Easy AV Control)* together.
+- A TV's open settings (TVs and Automations) sit under a divider instead of in a bordered box. The TVs panel's pointers to Automations and Screens are at its top, with the rest of its explanation.
+
 ## v2026.12.03.193
 
 Needs a Home Assistant restart (the integration changed).
