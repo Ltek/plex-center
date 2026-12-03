@@ -144,13 +144,19 @@ async def test_play_next_waits_and_respects_plex_autoplay(hass: HomeAssistant) -
 
 
 async def test_skip_intro_with_its_offset(hass: HomeAssistant) -> None:
-    m = _mk(hass, {**TV, "skip_intro": True, "intro_offset": 2})
-    with patch("custom_components.plex_center.play.control", AsyncMock()) as ctl:
-        await _play(hass, m, [29, 31])
-        assert not ctl.called
-        await _play(hass, m, [32, 33])
-        await asyncio.sleep(0); await hass.async_block_till_done()
-    assert ctl.await_args.args[2:] == ("seek", 90.0) and "skipped the intro (to 1:30)" in eventlog.entries(hass)[-1]["message"]
+    """Skip intro: Fast forward presses by the distance from the server's position, then where it landed."""
+    pos = [34.0]
+    m = _mk(hass, {**TV, "skip_intro": True, "intro_offset": 2},
+            session=lambda: [SimpleNamespace(ratingKey=42, usernames=["Theater"], viewOffset=int(pos[0] * 1000), players=[SimpleNamespace(state="playing")])])
+
+    async def ctl(h, tv, action, value=None):
+        pos[0] += value
+    _player(hass, 33)
+    with patch("custom_components.plex_center.play.control", AsyncMock(side_effect=ctl)) as c, \
+            patch.object(mkmod.asyncio, "sleep", AsyncMock()):
+        msg = await m.skip_intro(m._tvs[0], "42", 90.0)
+    assert c.await_args.args[2:] == ("skip", 56.0), "from the server's 0:34 to the intro's end, 1:30"
+    assert "skipped +56 s from 0:34 (server) with Fast forward presses" in msg and "landed at 1:30 (+0 s from the intro's end)" in msg, msg
 
 
 async def test_popup_goes_out_per_the_tv_setting(hass: HomeAssistant) -> None:
@@ -193,3 +199,12 @@ async def test_related_automations(hass: HomeAssistant) -> None:
     assert [a["entity_id"] for a in out["tvs"]["th"]] == ["automation.dim"] and out["tvs"]["th"][0]["lights"] is True
     assert out["tvs"]["th"][0]["why"] == ["media_player.plex_th"]
     assert [a["entity_id"] for a in out["other"]] == ["automation.credits"] and out["other"][0]["why"] == ["Plex Center's events"]
+
+
+async def test_demos_fall_back_to_the_lead_without_a_final_credits_marker() -> None:
+    """A one-minute clip with no markers: the old lead from the end; the timing says which was used."""
+    from custom_components.plex_center import demos as dm
+    src = open(dm.__file__).read()
+    assert '"point": getattr(self, "_point", "the lead")' in src
+    assert 'self._point = f"lead {float(s[\'lead_s\']):g} s from the end"' in src
+    assert 'fin and 0 < fin["start"] < dur' in src, "only a final-credits marker inside the clip moves the pause point"

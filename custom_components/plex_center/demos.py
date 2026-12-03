@@ -692,6 +692,7 @@ class Runner:
         sent_at = time.time()
         await control(self.hass, self.tv, "pause" if s["end"] == "pause" else "stop")
         self.last_timing = {"clip": self.i + 1, "at": round(pos, 1), "aim": round(aim, 1), "length": round(dur, 1),
+                            "point": getattr(self, "_point", "the lead"),
                             "lead": round(float(s["lead_s"]) + lag, 1), "ended": None, "result": "checking"}
         record(self.hass, self.tv, "demo timing", f"clip {self.i + 1}: {s['end']} sent at {pos:.1f} s (aimed {aim:.1f} s of {dur:.1f} s: "
                f"{getattr(self, '_point', 'the lead')} + learned {lag:g} s)", handled="timing note")

@@ -321,12 +321,7 @@ class Markers:
             self._note(tv, st, p, pos, src, "held back: Demos is playing on this TV")
             return
         if p["kind"] == "intro":
-            from .play import control  # noqa: PLC0415
-            try:
-                await control(self.hass, tv, "seek", float(p["marker"]["end"]))
-                self._note(tv, st, p, pos, src, f"skipped the intro (to {_clock(p['marker']['end'])})")
-            except Exception as err:  # noqa: BLE001 - say so
-                self._note(tv, st, p, pos, src, f"Skip intro failed: {err}", ok=False)
+            self._note(tv, st, p, pos, src, await self.skip_intro(tv, key, float(p["marker"]["end"])))
             return
         done = []
         ent = tv.get(TV_CREDITS)
@@ -347,6 +342,29 @@ class Markers:
                 old.cancel()
             self._next_task[tv[TV_ID]] = self.hass.async_create_task(self._play_next(tv, key, wait))
         self._note(tv, st, p, pos, src, "; ".join(done) or "nothing to do")
+
+    async def skip_intro(self, tv: dict[str, Any], key: str, end: float) -> str:
+        """Jump to the intro's end. A seek through the Plex player does nothing on these TVs and PiPup's needs a
+        session, so it's a skip by the distance from the server's position: Fast forward presses through the TV's
+        Jump / Seek mapping (the Android TV Remote or ADB). Then the server says where it landed."""
+        from .play import control, mapped  # noqa: PLC0415
+        srv = await self.server_position(tv, key)
+        st = self.hass.states.get(tv[TV_PLEX])
+        now, src = (srv["pos"], "server") if srv else (self.position(tv, st, key)[0], "estimate")
+        if now is None:
+            return "Skip intro: no position to skip from"
+        move = end - now
+        if move < 5:
+            return f"Skip intro: already at {_clock(now)}, nothing to skip"
+        via = mapped(tv, "seek" if move > 60 else "jump")
+        try:
+            await control(self.hass, tv, "skip", move)
+        except Exception as err:  # noqa: BLE001 - say so
+            return f"Skip intro failed: {err}"
+        await asyncio.sleep(4)
+        got = await self.server_position(tv, key)
+        landed = f"landed at {_clock(got['pos'])} ({got['pos'] - end:+.0f} s from the intro's end)" if got else "where it landed: no server report"
+        return f"skipped {move:+.0f} s from {_clock(now)} ({src}) with Fast forward presses ({via}); {landed}"
 
     async def pause_if_playing(self, tv: dict[str, Any], key: str) -> str:
         """Pause only when it plays: every Pause / Play key toggles in Plex (any route), so a Pause sent to a paused

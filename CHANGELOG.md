@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.03.193
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Skip the intro jumps with Fast forward presses, from the server's position.** A seek through the Plex player does nothing on these TVs and PiPup's needs a session, so Skip intro now reads the position from the server's session, skips by the distance to the intro's end through the TV's Jump / Seek command mapping (the Android TV Remote or ADB presses), and 4 s later asks the server where it landed. The log entry says the distance, where it started and from which source, the route, and where it landed (e.g. "skipped +56 s from 0:34 (server) with Fast forward presses (remote); landed at 1:30 (+0 s from the intro's end)").
+- **Demos timing says which pause point was used**: the final-credits marker, or the lead from the end (clips without a marker, such as one-minute test clips). It's in the timing note and in the status's `timing.point`.
+
 ## v2026.12.03.192
 
 Needs a Home Assistant restart (the integration changed).
