@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.03.195
+
+- **"Currently editing: [screen type ▾]"** replaces the four screen chips, at the top of Screens and of every panel with per-screen settings (Content Layout, the content sections, Calendar). The screen the card is on now says "(this device)". One setting shared by every panel and the preview, as before.
+- **TVs and Automations:** the TV rows stay together; the pencil opens that TV's settings below the list, under its name ("Theater's settings", "Theater's automations"). **Automations found** is the first sub-panel of Automations.
+
 ## v2026.12.03.194
 
 - **Entity fields pick from a list under the field**, like Search settings: tap a field to see what fits it (name and entity id), type to filter, tap one to pick it. The browser's own suggestion popup is gone (it didn't work well on phones). Every entity field in the editor: TV players, volume player, Run at the credits, Room power / status, Demos' entities, the remote's Also run.

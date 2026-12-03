@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.03.194
+// Version: v2026.12.03.195
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.03.194';
+const BUILD_NUMBER = 'v2026.12.03.195';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -5938,7 +5938,8 @@ const EDITOR_CSS = `
         .plce-tvrow:first-child { border-top-color: transparent; }
         .plce-tvrow > .plce-check { flex: 1 1 auto; min-width: 0; margin: 0; }
         .plce-tvrow > .plce-act { margin-left: auto; padding: 6px; }
-        .plce-tvedit { border-top: 1px solid var(--divider-color, #333); padding: var(--ltek-sp-2) 0 var(--ltek-sp-3); }
+        .plce-tvedit { padding: 0 0 var(--ltek-sp-3); }
+        .plce-tvlist + .plce-group { margin-top: var(--ltek-sp-2); }
         .plce-tvname { flex: 1 1 auto; min-width: 0; padding: 8px 0; color: var(--primary-text-color); }
         .plce-tvrow > .plce-badge { flex: none; }
         .plce-sub[data-panel="find"] > summary ha-icon:not(.chev) { --mdc-icon-size: 18px; }
@@ -6244,16 +6245,17 @@ class PlexCenterCardEditor extends HTMLElement {
       return `<div class="plce-tvrow${open ? ' open' : ''}"><label class="plce-check"><input type="checkbox" data-tvpick="${esc(t.id)}"${!pick.length || pick.includes(t.id) ? ' checked' : ''}>
         ${esc(t.name)} <span class="plce-badge ${reach(t) ? 'ok' : 'bad'}" title="${reach(t) ? 'Reachable' : 'No reachable player'}">${esc(routes[t.route] || 'no player')}</span><span class="plce-badge">${esc(t.user || 'owner')}</span></label>
         ${this._tvWarn(t) ? '<span class="plce-badge bad">check</span>' : ''}
-        <button class="plce-act${open ? ' on' : ''}" data-tvedit="${esc(t.id)}" title="${open ? 'Close' : 'Edit'} ${esc(t.name)}'s settings"><ha-icon icon="mdi:pencil"></ha-icon></button></div>
-        ${open ? `<div class="plce-tvedit" data-findtv="${esc(t.id)}" data-findkind="tvs">${this._tvSettings(t)}</div>` : ''}`;
+        <button class="plce-act${open ? ' on' : ''}" data-tvedit="${esc(t.id)}" title="${open ? 'Close' : 'Edit'} ${esc(t.name)}'s settings"><ha-icon icon="mdi:pencil"></ha-icon></button></div>`;
     }).join('');
+    const ed = tvs.find((t) => t.id === this._tvEdit);
+    const below = ed ? `<div class="plce-group">${esc(ed.name)}'s settings</div><div class="plce-tvedit" data-findtv="${esc(ed.id)}" data-findkind="tvs">${this._tvSettings(ed)}</div>` : '';
     return `<p class="plce-hint">Tick the TVs this card offers. The pencil opens a TV's settings: they're saved in the Plex Center integration, so they change every card, automation and voice command.
         ${this._hass?.user?.is_admin ? '' : ' Only an administrator can change them.'} Adding, finding and removing TVs: Settings → Devices &amp; services → Plex Center → Configure.</p>
       <p class="plce-hint">At the credits, Skip intro, the marker popup and System Power On/Off are in <b>Automations</b>; the TV picker (its form, what it shows, the default TV) is in <b>Screens</b>.</p>
       <div class="plce-chiprow"><button class="plce-pick" data-goto="automations"><ha-icon icon="mdi:robot-outline"></ha-icon>Automations</button><button class="plce-pick" data-goto="layout"><ha-icon icon="mdi:responsive"></ha-icon>Screens</button></div>
       ${this._err ? `<p class="plce-hint" style="color:var(--ltek-c-error)">${esc(this._err)}</p>` : ''}
       ${this._tvErr ? `<p class="plce-hint" style="color:var(--ltek-c-error)">${esc(this._tvErr)}</p>` : ''}
-      <div class="plce-tvlist">${rows || '<p class="plce-hint">No TVs yet.</p>'}</div>
+      <div class="plce-tvlist">${rows || '<p class="plce-hint">No TVs yet.</p>'}</div>${below}
       ${this._tvLists()}`;
   }
 
@@ -6367,12 +6369,14 @@ class PlexCenterCardEditor extends HTMLElement {
       const on = [set.at_credits === 'pause' && 'Pause at the credits', set.at_credits === 'next' && 'Play next', set.credits_entity && 'Run at the credits',
         set.skip_intro && 'Skip intro', set.marker_popup && 'Marker popup', (set.power_entity || set.status_entity) && 'Room Entities'].filter(Boolean);
       return `<div class="plce-tvrow${open ? ' open' : ''}"><span class="plce-tvname">${esc(t.name)}</span>${on.map((x) => `<span class="plce-badge">${esc(x)}</span>`).join('')}
-        <button class="plce-act${open ? ' on' : ''}" data-autoedit="${esc(t.id)}" title="${open ? 'Close' : 'Edit'} ${esc(t.name)}'s automations"><ha-icon icon="mdi:pencil"></ha-icon></button></div>
-        ${open ? `<div class="plce-tvedit" data-findtv="${esc(t.id)}" data-findkind="auto">${this._autoSettings(t)}</div>` : ''}`;
+        <button class="plce-act${open ? ' on' : ''}" data-autoedit="${esc(t.id)}" title="${open ? 'Close' : 'Edit'} ${esc(t.name)}'s automations"><ha-icon icon="mdi:pencil"></ha-icon></button></div>`;
     }).join('');
+    const ed = tvs.find((t) => t.id === this._autoEdit);
+    const below = ed ? `<div class="plce-group">${esc(ed.name)}'s automations</div><div class="plce-tvedit" data-findtv="${esc(ed.id)}" data-findkind="auto">${this._autoSettings(ed)}</div>` : '';
     return `<p class="plce-hint">What Plex Center does by itself on each TV: at the credits and the intro (Plex's markers), and powering its system on and off. Saved in the Plex Center integration, so they work with no Dashboard open.${this._hass?.user?.is_admin ? '' : ' Only an administrator can change them.'} The pencil opens a TV's.</p>
-      <div class="plce-tvlist">${rows}</div>
-      ${this._sub('auto-found', 'Automations found', this._autoFoundBody())}`;
+      ${this._sub('auto-found', 'Automations found', this._autoFoundBody())}
+      <div class="plce-group">Each TV</div>
+      <div class="plce-tvlist">${rows}</div>${below}`;
   }
   /** One TV's automations: flat sub-panels. */
   _autoSettings(t) {
@@ -6488,12 +6492,13 @@ class PlexCenterCardEditor extends HTMLElement {
     return lay === 'phone' ? (SHOWN.screen?.startsWith('phone') ? SHOWN.screen : 'phone_portrait') : lay === 'tablet' ? (SHOWN.screen?.startsWith('tablet') ? SHOWN.screen : 'tablet_landscape')
       : (SHOWN.screen || 'tablet_landscape');
   }
-  /** Screen chips: the lit one is the screen being edited; a dot marks the one in the preview. */
-  _scrChips(label = 'Screen') {
+  /** "Currently editing: [screen type ▾]": which screen type's settings the panels show (and the preview). One
+   *  setting shared by every panel; "(this device)" marks the screen the card is on now. */
+  _scrChips() {
     const cur = this._eds(), short = { tablet_landscape: 'Tablet landscape', tablet_portrait: 'Tablet portrait', phone_portrait: 'Phone portrait', phone_landscape: 'Phone landscape' };
-    const icon = (sc) => (sc.startsWith('phone') ? (sc.endsWith('portrait') ? 'mdi:cellphone' : 'mdi:cellphone-arrow-down') : (sc.endsWith('portrait') ? 'mdi:tablet' : 'mdi:tablet-dashboard'));
-    return `<div class="plce-chiprow">${label ? `<span class="plce-chiplbl">${esc(label)}</span>` : ''}${SCREENS.map(([sc]) => `<button class="plce-pick${sc === cur ? ' on' : ''}" data-edscreen="${sc}"
-      title="${sc === SHOWN.screen ? 'This device\'s screen' : ''}"><ha-icon icon="${icon(sc)}"></ha-icon>${esc(short[sc])}${sc === SHOWN.screen ? '<span class="plce-pdot"></span>' : ''}</button>`).join('')}</div>`;
+    return `<div class="plce-row plce-nowrap plce-edscr"><label class="lbl">Currently editing</label><select data-edscreen aria-label="Screen type being edited">${SCREENS.map(([sc]) =>
+      `<option value="${sc}"${sc === cur ? ' selected' : ''}>${esc(short[sc])}${sc === SHOWN.screen ? ' (this device)' : ''}</option>`).join('')}</select></div>
+      <p class="plce-hint plce-tight">Shared by every panel and the preview; each screen type keeps its own settings.</p>`;
   }
 
   /** The look of a kind of item on one screen type (picked under Editing; the preview's screen first). */
@@ -6927,9 +6932,8 @@ class PlexCenterCardEditor extends HTMLElement {
         <p class="plce-hint">Now playing (the side panel) has its own panel.</p></div>`;
     };
     return `${this._select('layout', 'Device type', [['auto', `Automatic (phone when the card is narrower than ${PHONE_MAX_W}px)`], ['tablet', 'Always tablet / computer'], ['phone', 'Always phone']])}
-      <p class="plce-hint">Portrait or landscape follows the screen. Each screen type has its own settings; the card uses the one that matches.
-        The lit chip is the screen type you're editing, and the preview shows it at its real size (the dot is this device's screen). How each section looks is set in its own panel.</p>
-      ${this._scrChips('Editing')}
+      <p class="plce-hint">Portrait or landscape follows the screen. Each screen type has its own settings; the card uses the one that matches, and the preview shows the one being edited at its real size. How each section looks is set in its own panel.</p>
+      ${this._scrChips()}
       <div class="plce-row"><button class="plce-chip reset" data-scrreset title="Reset everything for this screen type"><ha-icon icon="mdi:restore"></ha-icon>Reset this screen type</button></div>
       ${screen(this._eds(), '')}
       <p class="plce-hint">Phones always get 44 px touch targets.</p>`;
@@ -6949,8 +6953,8 @@ class PlexCenterCardEditor extends HTMLElement {
   /** The screen chips and the settings that belong to the lit screen. reset: what "Reset this section" clears. */
   _profile(inner, reset = '') {
     const name = (SCREENS.find(([sc]) => sc === this._eds()) || [, ''])[1];
-    return `<div class="plce-prof"><div class="plce-divlbl"><span>Only on <b>${esc(name)}</b></span>${reset ? `<button class="plce-chip reset" data-secreset="${esc(reset)}" title="Reset this section on ${esc(name)} to the built-in settings"><ha-icon icon="mdi:restore"></ha-icon>Reset</button>` : ''}</div>
-      <p class="plce-hint plce-tight">These follow the screen type picked here; each one has its own.</p>${this._scrChips('')}${inner}</div>`;
+    return `${this._scrChips()}<div class="plce-prof"><div class="plce-divlbl"><span>Only on <b>${esc(name)}</b></span>${reset ? `<button class="plce-chip reset" data-secreset="${esc(reset)}" title="Reset this section on ${esc(name)} to the built-in settings"><ha-icon icon="mdi:restore"></ha-icon>Reset</button>` : ''}</div>
+      ${inner}</div>`;
   }
   /** The settings that don't depend on the screen type. Placed above a panel's screen-type part after rendering
    *  (_everyFirst), so the screen chips sit right above the settings they switch. */
@@ -7774,7 +7778,7 @@ class PlexCenterCardEditor extends HTMLElement {
       if (!window.confirm(`Reset everything for ${scName()}: its screen settings, Home order and visible sections, and every section's settings on this screen? Sources and the other screen types are kept.`)) return;
       this._resetScreen(this._eds()); this._emit(); this._render();
     }));
-    all('[data-edscreen]', (b) => b.addEventListener('click', () => { this._edScreen = b.dataset.edscreen; this._render(); }));
+    all('select[data-edscreen]', (b) => b.addEventListener('change', () => { this._edScreen = b.value; this._render(); }));
     all('[data-pvstill]', (b) => b.addEventListener('change', () => setPreview({ still: b.checked })));
     all('[data-flock]', (b) => b.addEventListener('click', () => { const k = b.dataset.flock; this._fLock = { ...(this._fLock || {}), [k]: this._fLock?.[k] === false }; this._render(); }));
     all('[data-fld]', (el) => el.addEventListener('change', () => { const prop = el.dataset.fld.split('.').pop(); this._setK(el.dataset.fld, prop === 'weight' ? el.value : Number(el.value)); this._render(); }));
