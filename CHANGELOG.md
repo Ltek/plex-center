@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.03.191
+
+- **Search settings** at the top of the card's editor (closed each time the editor opens): type two letters or more to find any setting by its name, its path or its hint, in any section, open or closed, and in every TV's settings. Each result shows where the setting lives (e.g. "TVs › Theater › Automations › At the credits"); tapping it opens the sections, the TV and its sub-panel, scrolls to the setting and flashes it. **Only changed** lists the settings this card (or a TV's settings) has changed. A setting that only shows once another is on (Countdown time, Play: hold for) is found too, with what to turn on first. Esc clears the search.
+- **TVs, one list:** a row per TV (the tick for this card, its route and Plex user, then a pencil at the right). The pencil opens that TV's settings under its row: Name and Plex user, then **Players**, **Command mappings**, **Playback Command Options** and **Automations** as flat sub-panels, instead of the chips.
+- Fixed: opening a section in the editor could close it again at the next redraw.
+
 ## v2026.12.03.190
 
 - **Now playing on a phone:** the ratings sit on the left and **Move to** on the right of one row, right under the picture (before: the ratings centred above the title, Move to beside the episode line).
