@@ -127,3 +127,41 @@ async def test_actions_are_kept_at_every_level(hass):
     assert any(x["action"] == "Sleep timer" for x in eventlog.entries(hass))
     eventlog.action(hass, {"name": "Theater"}, "Play Dune (Play)", "x · FAILED after 3 s: no", ok=False)
     assert eventlog.entries(hass)[-1]["level"] == "error"
+
+
+async def test_each_category_per_log(hass):
+    import logging
+    from custom_components.plex_center import eventlog as el
+    hass.data.pop("plex_center_targets", None)
+    hass.data["plex_center_log_level"] = "info"
+    hass.data["plex_center_ha_log"] = {"errors": False, "info": True}
+    t = el.targets(hass)
+    assert t["log"] == {"error": True, "action": True, "marker": True, "info": True}, "the old level: workarounds on"
+    assert t["ha"] == {"error": False, "action": False, "marker": False, "info": True}, "the old HA switches"
+    el.set_targets(hass, {"log": {"action": False, "info": False}, "ha": {"marker": True, "error": True}})
+    lines = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            lines.append((record.levelname, record.getMessage()))
+    lg = logging.getLogger("custom_components.plex_center")
+    h = Grab(level=logging.DEBUG); old = lg.level
+    lg.addHandler(h); lg.setLevel(logging.DEBUG)
+    try:
+        n = len(el.entries(hass))
+        el.action(hass, {"name": "T"}, "Play x", "done")
+        assert len(el.entries(hass)) == n, "actions off for this log: not kept"
+        el.marker(hass, {"name": "T"}, "Marker: Intro", "Intro started")
+        assert el.entries(hass)[-1]["level"] == "marker"
+        el.record(hass, {"name": "T"}, "stop", "refused", handled="pressed with ADB")
+        assert el.entries(hass)[-1]["level"] == "marker", "workarounds off for this log"
+        el.record(hass, {"name": "T"}, "pause", "no route")
+        assert el.entries(hass)[-1]["level"] == "error"
+    finally:
+        lg.removeHandler(h); lg.setLevel(old)
+    lv = {m.split(": ", 2)[-1].split(":")[0]: l for l, m in lines}
+    assert ("INFO", "Plex Center: T: Marker: Intro: Intro started") in lines, lines
+    assert any(l == "WARNING" and "pause failed" in m for l, m in lines), lines
+    assert any(l == "DEBUG" and "Play x" in m for l, m in lines), "actions off for HA: debug only"
+    del lv
+    assert all(e["level"] != "action" for e in el.visible(hass)), "the panel shows only what's on"

@@ -82,6 +82,49 @@ def explain(message: str) -> tuple[str, str]:
 
 SAVE_DELAY_S = 30
 LEVELS = ("error", "info")
+CATS = ("error", "action", "marker", "info")   # info: the workarounds (and the Demos timing notes)
+TARGET_DEFAULTS = {"log": {"error": True, "action": True, "marker": True, "info": False},
+                   "ha": {"error": True, "action": False, "marker": False, "info": False}}
+
+
+def targets(hass: HomeAssistant) -> dict[str, dict[str, bool]]:
+    """Each category on or off for each log: {log: {error, action, marker, info}, ha: {...}}. Without settings of its
+    own: from the older level / Home Assistant's log switches."""
+    got = hass.data.get(f"{DOMAIN}_targets")
+    if got:
+        return {t: {**TARGET_DEFAULTS[t], **got.get(t, {})} for t in TARGET_DEFAULTS}
+    old_ha = {"errors": True, "info": False, **(hass.data.get(f"{DOMAIN}_ha_log") or {})}
+    return {"log": {**TARGET_DEFAULTS["log"], "info": hass.data.get(f"{DOMAIN}_log_level", "error") == "info"},
+            "ha": {**TARGET_DEFAULTS["ha"], "error": bool(old_ha["errors"]), "info": bool(old_ha["info"])}}
+
+
+def set_targets(hass: HomeAssistant, changes: dict[str, dict[str, bool]]) -> dict[str, dict[str, bool]]:
+    """Turn categories on / off per log ({log: {action: False}}). Entries already in the log stay; the panel shows
+    only the categories that are on."""
+    cur = targets(hass)
+    for t, cats in (changes or {}).items():
+        if t in cur and isinstance(cats, dict):
+            cur[t].update({c: bool(v) for c, v in cats.items() if c in CATS})
+    hass.data[f"{DOMAIN}_targets"] = cur
+    hass.data[f"{DOMAIN}_log_level"] = "info" if cur["log"]["info"] else "error"
+    hass.data[f"{DOMAIN}_ha_log"] = {"errors": cur["ha"]["error"], "info": cur["ha"]["info"]}
+    _follow_level({"info": any(cur["ha"][c] for c in ("action", "marker", "info"))})
+    _save_later(hass)
+    return cur
+
+
+def visible(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """The entries whose category is on for Plex Center's log, newest first."""
+    on = targets(hass)["log"]
+    return [e for e in reversed(entries(hass)) if on.get(e.get("level") or "error", True)]
+
+
+def _emit(hass: HomeAssistant, cat: str, text: str) -> None:
+    """To Home Assistant's log, when the category is on for it (errors as warnings, the rest as info)."""
+    if targets(hass)["ha"].get(cat):
+        (_LOGGER.warning if cat == "error" else _LOGGER.info)(text)
+    else:
+        _LOGGER.debug(text)
 
 
 def level(hass: HomeAssistant) -> str:
@@ -89,6 +132,9 @@ def level(hass: HomeAssistant) -> str:
 
 
 def set_level(hass: HomeAssistant, value: str) -> None:
+    """Older switch (error = no workarounds, info = with them): also drops the workarounds already logged."""
+    if hass.data.get(f"{DOMAIN}_targets"):
+        hass.data[f"{DOMAIN}_targets"]["log"]["info"] = value == "info"
     hass.data[f"{DOMAIN}_log_level"] = value if value in LEVELS else "error"
     if value != "info":   # leave only errors
         log = entries(hass)
@@ -109,6 +155,8 @@ def set_ha_log(hass: HomeAssistant, errors: bool | None = None, info: bool | Non
     if info is not None:
         cur["info"] = bool(info)
     hass.data[f"{DOMAIN}_ha_log"] = cur
+    if hass.data.get(f"{DOMAIN}_targets"):
+        hass.data[f"{DOMAIN}_targets"]["ha"].update(error=cur["errors"], info=cur["info"])
     _follow_level(cur)
     _save_later(hass)
     return cur
@@ -144,6 +192,8 @@ async def async_load(hass: HomeAssistant) -> None:
     log = entries(hass)
     if (data or {}).get("level") in LEVELS:
         hass.data[f"{DOMAIN}_log_level"] = data["level"]
+    if isinstance((data or {}).get("targets"), dict):
+        hass.data[f"{DOMAIN}_targets"] = {t: {c: bool(v) for c, v in (data["targets"].get(t) or {}).items() if c in CATS} for t in TARGET_DEFAULTS}
     if isinstance((data or {}).get("ha_log"), dict):
         hass.data[f"{DOMAIN}_ha_log"] = {k: bool(v) for k, v in data["ha_log"].items() if k in ("errors", "info")}
         _follow_level(ha_log(hass))
@@ -152,7 +202,7 @@ async def async_load(hass: HomeAssistant) -> None:
 
 
 def _save_later(hass: HomeAssistant) -> None:
-    _store(hass).async_delay_save(lambda: {"level": level(hass), "ha_log": ha_log(hass), "entries": list(entries(hass))}, SAVE_DELAY_S)
+    _store(hass).async_delay_save(lambda: {"level": level(hass), "ha_log": ha_log(hass), "targets": targets(hass), "entries": list(entries(hass))}, SAVE_DELAY_S)
 
 
 def clear(hass: HomeAssistant) -> None:
@@ -163,21 +213,23 @@ def clear(hass: HomeAssistant) -> None:
 def action(hass: HomeAssistant, tv: dict[str, Any] | None, what: str, detail: str, *, ok: bool = True) -> dict[str, Any]:
     """Note an important action (a Play and each of its steps, the room or the TV turned on / off, a sleep timer).
     Always kept in Plex Center's log, whatever its level: this log is where to look, not Home Assistant's."""
-    name = (tv or {}).get(TV_NAME) or "Plex Center"
-    now = time.time()
-    _LOGGER.debug("Plex Center: %s: %s: %s", name, what, detail)
-    e = {"at": now, "last": now, "count": 1, "tv": name, "action": what, "message": detail, "cause": "", "fix": "",
-         "handled": "", "level": "action" if ok else "error", "players": {}}
-    entries(hass).append(e)
-    _save_later(hass)
-    return e
+    return _add(hass, tv, what, detail, "action" if ok else "error")
 
 
 def marker(hass: HomeAssistant, tv: dict[str, Any] | None, what: str, detail: str, *, ok: bool = True) -> dict[str, Any]:
-    """A marker seen on a TV (intro, credits, commercial) or what a marker hook did: Info, always kept."""
-    e = action(hass, tv, what, detail, ok=ok)
-    if ok:
-        e["level"] = "marker"
+    """A marker seen on a TV (intro, credits, commercial) or what a marker hook did."""
+    return _add(hass, tv, what, detail, "marker" if ok else "error")
+
+
+def _add(hass: HomeAssistant, tv: dict[str, Any] | None, what: str, detail: str, cat: str) -> dict[str, Any]:
+    name = (tv or {}).get(TV_NAME) or "Plex Center"
+    now = time.time()
+    _emit(hass, cat, f"Plex Center: {name}: {what}: {detail}")
+    e = {"at": now, "last": now, "count": 1, "tv": name, "action": what, "message": detail, "cause": "", "fix": "",
+         "handled": "", "level": cat, "players": {}}
+    if targets(hass)["log"].get(cat, True):
+        entries(hass).append(e)
+        _save_later(hass)
     return e
 
 
@@ -191,9 +243,8 @@ def record(hass: HomeAssistant, tv: dict[str, Any] | None, action: str, err: Exc
         text += f". Cause: {cause} Fix: {fix}"
     if handled:
         text += f" ({handled})"
-    ha = ha_log(hass)
-    to_ha = ha["info"] if handled else ha["errors"]
-    keep = not handled or level(hass) == "info"
+    cat = "info" if handled else "error"
+    keep = targets(hass)["log"].get(cat, True)
     log, now = entries(hass), time.time()
     if keep:
         for e in reversed(log):
@@ -208,10 +259,7 @@ def record(hass: HomeAssistant, tv: dict[str, Any] | None, action: str, err: Exc
         if now - seen.get(k, 0) < SAME_S:
             return {}
         seen[k] = now
-    if to_ha:
-        (_LOGGER.info if handled else _LOGGER.warning)(text)
-    else:
-        _LOGGER.debug(text)
+    _emit(hass, cat, text)
     if not keep:
         return {}
     e = {"at": now, "last": now, "count": 1, "tv": name, "action": action, "message": msg, "cause": cause, "fix": fix,

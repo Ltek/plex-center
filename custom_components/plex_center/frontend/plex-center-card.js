@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.03.195
+// Version: v2026.12.03.196
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.03.195';
+const BUILD_NUMBER = 'v2026.12.03.196';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -1262,7 +1262,7 @@ function haCardStyle(c) {
 
 /** The screen the card on this page is showing now (for the editor's "this device" marker). */
 const SHOWN = { screen: null };
-/** The editor's preview: the screen type picked under Screens → Editing, and whether it stays still. */
+/** The editor's preview: the screen type picked under Screens → Currently editing, and whether it stays still. */
 const PREVIEW = { screen: null, still: (() => { try { return localStorage.getItem('plc-preview-still') !== '0'; } catch { return true; } })() };
 /** Each screen type at a typical real size (CSS px): the preview draws the card at this width, scaled to fit. */
 const SCREEN_PX = { tablet_landscape: [1280, 800], tablet_portrait: [800, 1280], phone_portrait: [412, 915], phone_landscape: [915, 412] };
@@ -5837,11 +5837,20 @@ const EDITOR_CSS = `
         .plce-pick.on { border-color: var(--accent-color, var(--ltek-c-accent)); background: color-mix(in srgb, var(--accent-color, var(--ltek-c-accent)) 22%, transparent); font-weight: 600; }
         .plce-pick.add { border-style: dashed; color: var(--accent-color, var(--ltek-c-accent)); }
         .plce-tight { margin: 0 0 2px; }
-        .plce-divlbl { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; font-size: 12px; color: var(--secondary-text-color); }
-        .plce-divlbl::before, .plce-divlbl::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--divider-color, #444); }
+        /* the area markers (Currently editing, On every screen, Only on …): one colour of their own, used nowhere else */
+        .plce { --plce-zone: var(--plce-zone-color, #b388ff); }
+        .plce-divlbl { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; font-size: 15px; font-weight: 700; text-transform: uppercase;
+          letter-spacing: .06em; color: var(--plce-zone); }
+        .plce-divlbl::before, .plce-divlbl::after { content: ''; flex: 1 1 auto; height: 2px; border-radius: 1px; background: var(--plce-zone); opacity: .55; }
         .plce-divlbl::before { flex: 0 0 14px; }
-        .plce-divlbl .plce-chip.reset { flex: none; margin: 0; }
-        .plce-divlbl b { color: var(--primary-text-color); }
+        .plce-divlbl .plce-chip.reset { flex: none; margin: 0; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 13px; }
+        .plce-divlbl b { color: inherit; }
+        .plce-edscr { margin: 4px 0 12px; padding: 8px 10px; border: 2px solid var(--plce-zone); border-radius: var(--ltek-r-ctrl); }
+        .plce-edscr .plce-row { margin: 0; }
+        .plce-edscr .plce-row > label.lbl, .plce-edscr .lbl { color: var(--plce-zone) !important; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+        .plce-edscr select { font-weight: 600; }
+        .plce-edscr .plce-chip.reset { flex: none; margin: 0 0 0 6px; }
+        .plce-edscr .plce-hint { margin: 6px 0 0; }
         .plce-scrbox { margin: 4px 0 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent-color, var(--ltek-c-accent)) 45%, transparent);
           border-radius: 12px; background: color-mix(in srgb, var(--accent-color, var(--ltek-c-accent)) 5%, transparent); }
         .plce-scrbox-h { font-size: 12px; color: var(--secondary-text-color); margin-bottom: 6px; }
@@ -5898,7 +5907,17 @@ const EDITOR_CSS = `
         .plce-reset:hover { color: var(--ltek-c-icon-hover); }
         .plce-reset ha-icon { --mdc-icon-size: var(--ltek-icon-sm); }
         .plce-list { display: flex; flex-direction: column; gap: var(--ltek-sp-2); }
-        .plce-log.error .plce-item-h ha-icon { color: var(--error-color, #db4437); } .plce-log.action .plce-item-h ha-icon { color: var(--success-color, #43a047); } .plce-log.marker .plce-item-h ha-icon { color: var(--info-color, #039be5); } .plce-log.info .plce-item-h ha-icon { color: var(--info-color, #039be5); }
+        .plce-log.error .plce-item-h ha-icon { color: var(--error-color, #db4437); } .plce-log.action .plce-item-h ha-icon { color: var(--success-color, #43a047); }
+        .plce-logt { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; margin: 6px 0; }
+        .plce-logt > b { font-size: 12px; color: var(--secondary-text-color); text-align: center; max-width: 7em; line-height: 1.2; }
+        .plce-logt > input { justify-self: center; width: 18px; height: 18px; }
+        .plce-logt-n { display: flex; gap: 8px; align-items: flex-start; }
+        .plce-logt-n > span { display: flex; flex-direction: column; color: var(--primary-text-color); }
+        .plce-logt-n small { color: var(--secondary-text-color); font-size: 12px; }
+        .plce-logt-n ha-icon { --mdc-icon-size: 18px; flex: none; margin-top: 1px; }
+        .plce-logt-error { color: var(--error-color, #db4437); } .plce-logt-action { color: var(--success-color, #43a047); }
+        .plce-logt-marker, .plce-logt-info { color: var(--info-color, #039be5); }
+        .plce-add.plce-del:hover { color: var(--error-color, #db4437); border-color: var(--error-color, #db4437); } .plce-log.marker .plce-item-h ha-icon { color: var(--info-color, #039be5); } .plce-log.info .plce-item-h ha-icon { color: var(--info-color, #039be5); }
         .plce-item { display: flex; flex-direction: column; gap: var(--ltek-sp-1); padding: var(--ltek-sp-2) var(--ltek-sp-3);
           background: var(--ltek-c-surface-raised); border-radius: var(--ltek-r-card); }
         .plce-item-h { display: flex; align-items: center; gap: var(--ltek-sp-2); }
@@ -6274,7 +6293,7 @@ class PlexCenterCardEditor extends HTMLElement {
     tvs.forEach((t) => this._dmEdLoad(t.id));
     const id = tvs.some((t) => t.id === this._dmTv) ? this._dmTv : (tvs.find((t) => box[t.id]?.settings?.enabled) || tvs[0]).id;
     this._dmTvCur = id;
-    const tvChips = `<div class="plce-chiprow"><span class="plce-chiplbl">TV</span>${tvs.map((t) => `<button class="plce-pick${t.id === id ? ' on' : ''}" data-dmetv="${esc(t.id)}">${esc(t.name)}${box[t.id]?.settings?.enabled ? ' ✓' : ''}</button>`).join('')}</div>`;
+    const tvChips = this._editRow('data-dmetv', 'TV being edited', tvs.map((t) => [t.id, t.name]), id);
     const got = box[id];
     if (!got || got.loading) return `${tvChips}<p class="plce-hint">Loading…</p>`;
     if (got.failed) return `${tvChips}<p class="plce-hint" style="color:var(--ltek-c-error)">${esc(got.failed)}</p>`;
@@ -6496,9 +6515,13 @@ class PlexCenterCardEditor extends HTMLElement {
    *  setting shared by every panel; "(this device)" marks the screen the card is on now. */
   _scrChips() {
     const cur = this._eds(), short = { tablet_landscape: 'Tablet landscape', tablet_portrait: 'Tablet portrait', phone_portrait: 'Phone portrait', phone_landscape: 'Phone landscape' };
-    return `<div class="plce-row plce-nowrap plce-edscr"><label class="lbl">Currently editing</label><select data-edscreen aria-label="Screen type being edited">${SCREENS.map(([sc]) =>
-      `<option value="${sc}"${sc === cur ? ' selected' : ''}>${esc(short[sc])}${sc === SHOWN.screen ? ' (this device)' : ''}</option>`).join('')}</select></div>
-      <p class="plce-hint plce-tight">Shared by every panel and the preview; each screen type keeps its own settings.</p>`;
+    return this._editRow('data-edscreen', 'Screen type being edited', SCREENS.map(([sc]) => [sc, `${short[sc]}${sc === SHOWN.screen ? ' (this device)' : ''}`]), cur,
+      '', 'Shared by every panel and the preview; each screen type keeps its own settings.');
+  }
+  /** "CURRENTLY EDITING [▾]": the one picker style for which screen type / layout / TV a panel is editing. */
+  _editRow(attr, aria, opts, cur, after = '', hint = '') {
+    return `<div class="plce-edscr"><div class="plce-row plce-nowrap"><label class="lbl">Currently editing</label><select ${attr} aria-label="${esc(aria)}">${opts.map(([v, n]) =>
+      `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>${after}</div>${hint ? `<p class="plce-hint plce-tight">${esc(hint)}</p>` : ''}</div>`;
   }
 
   /** The look of a kind of item on one screen type (picked under Editing; the preview's screen first). */
@@ -6589,9 +6612,8 @@ class PlexCenterCardEditor extends HTMLElement {
         const k = layoutKeyFor(this._config, shown), nm = k === 'main' ? 'Standard' : k === 'one_row' ? 'Compact one row (built in)' : `★ ${this._config.layouts[k.slice(4)].name}`;
         return `<div class="plce-inuse"><span class="plce-chip inuse"><ha-icon icon="mdi:check-circle-outline"></ha-icon>In use: ${esc(nm)}</span><span class="plce-inuse-on">on ${esc(scName)}, the screen in the preview</span></div>`;
       })()}
-      <div class="plce-chiprow"><span class="plce-chiplbl">Editing</span><button class="plce-pick${key === 'main' ? ' on' : ''}" data-hdrpick="main">Standard</button>${
-        saved.map(([id, l]) => `<button class="plce-pick${key === `lay:${id}` ? ' on' : ''}" data-hdrpick="lay:${esc(id)}">★ ${esc(l.name)}</button>`).join('')}
-        ${key === 'main' && this._config.header ? '<button class="plce-chip reset" data-hreset title="Reset Standard to its built-in defaults"><ha-icon icon="mdi:restore"></ha-icon>Reset</button>' : ''}</div>
+      ${this._editRow('data-hdrpick', 'Controls layout being edited', [['main', 'Standard'], ...saved.map(([id, l]) => [`lay:${id}`, `★ ${l.name}`])], key,
+        key === 'main' && this._config.header ? '<button class="plce-chip reset" data-hreset title="Reset Standard to its built-in defaults"><ha-icon icon="mdi:restore"></ha-icon>Reset</button>' : '')}
       <p class="plce-hint">${users.length ? `Used by: ${users.map(esc).join(', ')}.` : 'No screen uses this layout yet: pick it in Screens → a screen → Controls layout to use.'}
         <i>Compact one row</i> is built in and can't be edited; save it as a new layout to change it.</p>
       <div class="plce-row plce-wrap"><button class="plce-add" data-laysave><ha-icon icon="mdi:content-save-plus-outline"></ha-icon>Save as new layout</button>
@@ -7074,7 +7096,7 @@ class PlexCenterCardEditor extends HTMLElement {
     const others = tvs.filter((x) => x.id !== id && own[x.id]);
     return `<div class="plce-group">Buttons for each TV</div>
       <p class="plce-hint">The Remote controls the page's TV. Its Additional Buttons, Intermission and End show are set for each TV (each room runs its own scripts). Everything else is the same on every TV.</p>
-      <div class="plce-chiprow"><span class="plce-chiplbl">Setting up</span>${tvs.map((x) => `<button class="plce-pick${x.id === id ? ' on' : ''}" data-rmed="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>
+      ${this._editRow('data-rmed', 'TV being set up', tvs.map((x) => [x.id, x.name]), id)}
       ${t && !own[t.id] ? `<p class="plce-hint">${esc(t.name)} has no buttons of its own yet: it shows ${RM_PER_TV.some((k) => this._config[k] !== undefined) ? 'the shared ones below' : 'the standard ones (Intermission pauses, End show stops, no lighting)'}. A change below gives it its own.</p>` : ''}
       ${t && others.length ? `<div class="plce-chiprow"><span class="plce-chiplbl">Copy from</span>${others.map((x) => `<button class="plce-pick" data-rmcopy="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>` : ''}`;
   }
@@ -7488,27 +7510,26 @@ class PlexCenterCardEditor extends HTMLElement {
         <p class="plce-hint" style="margin:0">${esc(e.message)}</p>
         ${e.handled ? `<p class="plce-hint" style="margin:0"><b>Worked around:</b> ${esc(e.handled)}</p>` : ''}
         ${e.cause ? `<p class="plce-hint" style="margin:0"><b>Why:</b> ${esc(e.cause)}</p><p class="plce-hint" style="margin:0"><b>Fix:</b> ${esc(e.fix)}</p>` : ''}</div>`).join('');
-    const lv = this._logs.level || 'error', ha = this._logs.ha || { errors: true, info: false }, has = this._logs.list.length;
-    return `<p class="plce-hint">What Plex Center did (every Play with each step and its time, the room and TV turned on / off, sleep timers), commands a TV didn't take, why, and what to do. Kept across restarts (the last 100), below.</p>
-      <div class="plce-chiprow"><span class="plce-chiplbl">This log</span>
-        <button class="plce-pick${lv === 'error' ? ' on' : ''}" data-loglevel="error">Actions and errors</button>
-        <button class="plce-pick${lv === 'info' ? ' on' : ''}" data-loglevel="info">Also workarounds</button></div>
-      <p class="plce-hint">Actions are always kept. Also workarounds adds the times Plex Center worked around a refusal (Back pressed with ADB, a seek done with skip keys) and the Demos timing notes.</p>
-      <div class="plce-chiprow"><span class="plce-chiplbl">Home Assistant's log</span>
-        <button class="plce-pick${ha.errors ? ' on' : ''}" data-loghaerrors="${ha.errors ? '0' : '1'}">${ha.errors ? '✓ ' : ''}Errors</button>
-        <button class="plce-pick${ha.info ? ' on' : ''}" data-loghainfo="${ha.info ? '0' : '1'}">${ha.info ? '✓ ' : ''}Info</button></div>
-      <p class="plce-hint">What also goes to Settings → System → Logs, apart from this log: errors as warnings, info as info (Plex Center lets its info through when this is on).</p>
-      <div class="plce-chips"><button class="plce-pick" data-logload><ha-icon icon="mdi:refresh"></ha-icon>Refresh</button>
-      ${has ? `<button class="plce-pick" data-logexport="txt"><ha-icon icon="mdi:download"></ha-icon>Export (text)</button>
-        <button class="plce-pick" data-logexport="json"><ha-icon icon="mdi:code-json"></ha-icon>Export (JSON)</button>
-        <button class="plce-pick" data-logclear><ha-icon icon="mdi:delete-outline"></ha-icon>Clear</button>` : ''}</div>
-      <div class="plce-list">${rows || '<p class="plce-hint">Nothing logged since Home Assistant started.</p>'}</div>`;
+    const tg = this._logs.targets || { log: { error: true, action: true, marker: true, info: !!(this._logs.level === 'info') }, ha: { error: true } };
+    const has = this._logs.list.length, admin = !!this._hass?.user?.is_admin, dis = admin ? '' : ' disabled';
+    const CAT = [['error', 'Errors', 'commands a TV didn\'t take, and actions that failed'], ['action', 'Actions', 'each Play and its steps, room and TV power, sleep timers'],
+      ['marker', 'Markers', 'intro, credits and commercial markers, and what the marker hooks did'], ['info', 'Workarounds', 'a refused command done another way; the Demos timing notes']];
+    const box = (t, c) => `<input type="checkbox" data-logt="${t}|${c}"${tg[t]?.[c] ? ' checked' : ''}${dis} aria-label="${t === 'log' ? 'Plex Center log' : "Home Assistant's log"}: ${c}">`;
+    return `<p class="plce-hint">What Plex Center did and what went wrong, kept across restarts (the last 100). Pick what each log records.${admin ? '' : ' Only an administrator can change it.'}</p>
+      <div class="plce-logt"><span></span><b>Plex Center log</b><b>Home Assistant's log</b>
+        ${CAT.map(([c, n, d]) => `<span class="plce-logt-n"><ha-icon icon="mdi:${{ error: 'alert-circle-outline', action: 'check-circle-outline', marker: 'bookmark-outline', info: 'information-outline' }[c]}" class="plce-logt-${c}"></ha-icon><span>${n}<small>${d}</small></span></span>${box('log', c)}${box('ha', c)}`).join('')}</div>
+      <p class="plce-hint">Home Assistant's log is Settings → System → Logs: errors go there as warnings, the rest as info.</p>
+      <div class="plce-row"><button class="plce-add" data-logload><ha-icon icon="mdi:refresh"></ha-icon>Refresh</button>
+        ${has ? `<button class="plce-add" data-logexport="txt"><ha-icon icon="mdi:export"></ha-icon>Export text</button>
+        <button class="plce-add" data-logexport="json"><ha-icon icon="mdi:export"></ha-icon>Export JSON</button>
+        ${admin ? '<button class="plce-add plce-del" data-logclear><ha-icon icon="mdi:delete-outline"></ha-icon>Clear</button>' : ''}` : ''}</div>
+      ${this._sub('log-list', `Entries (${has})`, `<div class="plce-list">${rows || '<p class="plce-hint">Nothing logged.</p>'}</div>`)}`;
   }
   /** Download the log: readable text (one block per entry), or JSON. */
   _exportLog(kind) {
     const list = this._logs?.list || [], iso = (t) => new Date(t * 1000).toISOString();
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
-    const body = kind === 'json' ? JSON.stringify({ exported: new Date().toISOString(), level: this._logs.level, ha_log: this._logs.ha, entries: list }, null, 2)
+    const body = kind === 'json' ? JSON.stringify({ exported: new Date().toISOString(), targets: this._logs.targets, entries: list }, null, 2)
       : [`Plex Center log, exported ${new Date().toLocaleString()} (${list.length} entries, newest first)`, '',
         ...list.map((e) => [`${iso(e.at)}${e.count > 1 ? ` … ${iso(e.last)} ×${e.count}` : ''}  [${e.level}]  ${e.tv} · ${e.action}`, `  ${e.message}`,
           e.handled ? `  Worked around: ${e.handled}` : '', e.cause ? `  Why: ${e.cause}` : '', e.fix ? `  Fix: ${e.fix}` : '', ''].filter((x, i, a) => x || i === a.length - 1).join('\n'))].join('\n');
@@ -7519,7 +7540,7 @@ class PlexCenterCardEditor extends HTMLElement {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   _loadLog(lvl, extra = {}) {
-    ws(this._hass, 'log', { ...(lvl ? { level: lvl } : {}), ...extra }).then((r) => { this._logs = Array.isArray(r) ? { list: r } : { list: r?.entries || [], level: r?.level, ha: r?.ha_log }; }).catch((e) => { this._logs = { error: e?.message || String(e), list: [] }; })
+    ws(this._hass, 'log', { ...(lvl ? { level: lvl } : {}), ...extra }).then((r) => { this._logs = Array.isArray(r) ? { list: r } : { list: r?.entries || [], level: r?.level, ha: r?.ha_log, targets: r?.targets }; }).catch((e) => { this._logs = { error: e?.message || String(e), list: [] }; })
       .then(() => { if (this._open.has('log')) this._render(); });
   }
 
@@ -7566,7 +7587,7 @@ class PlexCenterCardEditor extends HTMLElement {
     setPreview({ screen: this._eds() });
     this.innerHTML = `<style>${EDITOR_CSS}</style><div class="plce">
       <label class="plce-check plce-pvstill"><input type="checkbox" data-pvstill${PREVIEW.still ? ' checked' : ''}>Still preview: no animation or movement (rows, banners and fades stay put)</label>
-      <p class="plce-hint" style="margin-top:0">The preview shows the screen type picked in <b>Screens → Editing</b>, at its real size.</p>
+      <p class="plce-hint" style="margin-top:0">The preview shows the screen type picked in <b>Screens → Currently editing</b>, at its real size.</p>
       ${this._sub('find', '<ha-icon icon="mdi:magnify"></ha-icon>Search settings', `<div class="plce-findbar"><ha-icon icon="mdi:magnify"></ha-icon>
         <input class="plce-findq" type="search" placeholder="Find a setting (e.g. hold, credits, volume)" aria-label="Find a setting" value="${esc(this._findQ || '')}">
         <label class="plce-check plce-onlychg" title="Only the settings you've changed from their defaults"><input type="checkbox" data-findchg${this._findChg ? ' checked' : ''}>Only changed</label></div>
@@ -7682,7 +7703,7 @@ class PlexCenterCardEditor extends HTMLElement {
       else this._config.layouts = { ...this._config.layouts, [k.slice(4)]: { ...this._config.layouts[k.slice(4)], items: list } };
       this._emit(); this._render();
     };
-    all('[data-hdrpick]', (b) => b.addEventListener('click', () => { this._hdrFor = b.dataset.hdrpick === 'main' ? null : b.dataset.hdrpick; this._render(); }));
+    all('select[data-hdrpick]', (b) => b.addEventListener('change', () => { this._hdrFor = b.value === 'main' ? null : b.value; this._render(); }));
     const newLayout = (name, base, items) => {
       const layouts = { ...(this._config.layouts || {}) };
       let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'layout';
@@ -7894,7 +7915,7 @@ class PlexCenterCardEditor extends HTMLElement {
       this._rmEdSet('remote_buttons', Object.keys(all2).length ? all2 : undefined);
       this._emit(); this._render();
     };
-    all('[data-rmed]', (b) => b.addEventListener('click', () => { this._rmEdTv = b.dataset.rmed; this._render(); }));
+    all('select[data-rmed]', (b) => b.addEventListener('change', () => { this._rmEdTv = b.value; this._render(); }));
     all('[data-rmcopy]', (b) => b.addEventListener('click', () => {
       const id = this._rmEdId(), src = (this._config.remote_tvs || {})[b.dataset.rmcopy];
       if (!id || !src) return;
@@ -8026,7 +8047,7 @@ class PlexCenterCardEditor extends HTMLElement {
       if (!mins.length || mins.join(',') === '30,60,90') delete this._config.remote_sleep_min; else this._config.remote_sleep_min = mins;
       this._emit(); this._render();
     }));
-    all('[data-dmetv]', (el) => el.addEventListener('click', () => { this._dmTv = el.dataset.dmetv; this._render(); }));
+    all('select[data-dmetv]', (el) => el.addEventListener('change', () => { this._dmTv = el.value; this._render(); }));
     all('[data-dmechip]', (el) => el.addEventListener('click', () => { const v = el.dataset.dmechip, i = v.indexOf('|'); this._dmeSet({ [v.slice(0, i)]: v.slice(i + 1) }); }));
     all('[data-dme]', (el) => el.addEventListener('change', () => {
       let v = el.type === 'checkbox' ? el.checked : el.value.trim();
@@ -8058,6 +8079,7 @@ class PlexCenterCardEditor extends HTMLElement {
       this._saveTv(id, key, el.type === 'checkbox' ? el.checked : el.value.trim());
     }));
     all('[data-loglevel]', (b) => b.addEventListener('click', () => this._loadLog(b.dataset.loglevel)));
+    all('[data-logt]', (b) => b.addEventListener('change', () => { const [t, c] = b.dataset.logt.split('|'); this._loadLog(null, { targets: { [t]: { [c]: b.checked } } }); }));
     all('[data-loghaerrors]', (b) => b.addEventListener('click', () => this._loadLog(null, { ha_errors: b.dataset.loghaerrors === '1' })));
     all('[data-loghainfo]', (b) => b.addEventListener('click', () => this._loadLog(null, { ha_info: b.dataset.loghainfo === '1' })));
     all('[data-logexport]', (b) => b.addEventListener('click', () => this._exportLog(b.dataset.logexport)));

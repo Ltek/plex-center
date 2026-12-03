@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.03.196
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Log: each category on or off for each log.** A grid in the Log panel: **Errors**, **Actions**, **Markers** and **Workarounds**, each with a switch for Plex Center's log and one for Home Assistant's log. Defaults as before (everything but workarounds in Plex Center's log; errors only in Home Assistant's). The older level and Home Assistant's log switches carry over. Entries already logged stay; the panel shows the categories that are on.
+- **Log panel:** the entries are a collapsible **Entries (N)** sub-panel; Refresh, Export text, Export JSON and Clear use the editor's Export / Import buttons (Clear turns red on hover).
+- **Every "which one am I editing" picker is a "CURRENTLY EDITING" dropdown:** the screen type, Controls layout (Standard or a saved layout, with its Reset), the Showtime Remote's TV and the Demo builder's TV.
+- **The area markers stand out:** "CURRENTLY EDITING", "ON EVERY SCREEN" and "ONLY ON …" are larger, upper case, and in a colour of their own (violet) used for nothing else; Currently editing sits in a violet box.
+
 ## v2026.12.03.195
 
 - **"Currently editing: [screen type ▾]"** replaces the four screen chips, at the top of Screens and of every panel with per-screen settings (Content Layout, the content sections, Calendar). The screen the card is on now says "(this device)". One setting shared by every panel and the preview, as before.
