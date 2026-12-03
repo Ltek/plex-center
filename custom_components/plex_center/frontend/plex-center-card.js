@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.03.196
+// Version: v2026.12.03.197
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.03.196';
+const BUILD_NUMBER = 'v2026.12.03.197';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -5845,7 +5845,7 @@ const EDITOR_CSS = `
         .plce-divlbl::before { flex: 0 0 14px; }
         .plce-divlbl .plce-chip.reset { flex: none; margin: 0; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 13px; }
         .plce-divlbl b { color: inherit; }
-        .plce-edscr { margin: 4px 0 12px; padding: 8px 10px; border: 2px solid var(--plce-zone); border-radius: var(--ltek-r-ctrl); }
+        .plce-edscr { margin: 4px 0 10px; }
         .plce-edscr .plce-row { margin: 0; }
         .plce-edscr .plce-row > label.lbl, .plce-edscr .lbl { color: var(--plce-zone) !important; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
         .plce-edscr select { font-weight: 600; }
@@ -5908,9 +5908,8 @@ const EDITOR_CSS = `
         .plce-reset ha-icon { --mdc-icon-size: var(--ltek-icon-sm); }
         .plce-list { display: flex; flex-direction: column; gap: var(--ltek-sp-2); }
         .plce-log.error .plce-item-h ha-icon { color: var(--error-color, #db4437); } .plce-log.action .plce-item-h ha-icon { color: var(--success-color, #43a047); }
-        .plce-logt { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; margin: 6px 0; }
-        .plce-logt > b { font-size: 12px; color: var(--secondary-text-color); text-align: center; max-width: 7em; line-height: 1.2; }
-        .plce-logt > input { justify-self: center; width: 18px; height: 18px; }
+        .plce-logt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; align-items: center; margin: 6px 0; }
+        .plce-logt-c { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
         .plce-logt-n { display: flex; gap: 8px; align-items: flex-start; }
         .plce-logt-n > span { display: flex; flex-direction: column; color: var(--primary-text-color); }
         .plce-logt-n small { color: var(--secondary-text-color); font-size: 12px; }
@@ -7514,11 +7513,12 @@ class PlexCenterCardEditor extends HTMLElement {
     const has = this._logs.list.length, admin = !!this._hass?.user?.is_admin, dis = admin ? '' : ' disabled';
     const CAT = [['error', 'Errors', 'commands a TV didn\'t take, and actions that failed'], ['action', 'Actions', 'each Play and its steps, room and TV power, sleep timers'],
       ['marker', 'Markers', 'intro, credits and commercial markers, and what the marker hooks did'], ['info', 'Workarounds', 'a refused command done another way; the Demos timing notes']];
-    const box = (t, c) => `<input type="checkbox" data-logt="${t}|${c}"${tg[t]?.[c] ? ' checked' : ''}${dis} aria-label="${t === 'log' ? 'Plex Center log' : "Home Assistant's log"}: ${c}">`;
+    const box = (t, c) => { const on = !!tg[t]?.[c];
+      return `<button class="plce-pick${on ? ' on' : ''}" data-logt="${t}|${c}|${on ? '0' : '1'}" aria-pressed="${on}"${dis} title="${on ? 'On' : 'Off'}: tap to turn ${on ? 'off' : 'on'}">${on ? '✓ ' : ''}${t === 'log' ? 'Plex Center' : 'Home Assistant'}</button>`; };
     return `<p class="plce-hint">What Plex Center did and what went wrong, kept across restarts (the last 100). Pick what each log records.${admin ? '' : ' Only an administrator can change it.'}</p>
-      <div class="plce-logt"><span></span><b>Plex Center log</b><b>Home Assistant's log</b>
-        ${CAT.map(([c, n, d]) => `<span class="plce-logt-n"><ha-icon icon="mdi:${{ error: 'alert-circle-outline', action: 'check-circle-outline', marker: 'bookmark-outline', info: 'information-outline' }[c]}" class="plce-logt-${c}"></ha-icon><span>${n}<small>${d}</small></span></span>${box('log', c)}${box('ha', c)}`).join('')}</div>
-      <p class="plce-hint">Home Assistant's log is Settings → System → Logs: errors go there as warnings, the rest as info.</p>
+      <div class="plce-logt">
+        ${CAT.map(([c, n, d]) => `<span class="plce-logt-n"><ha-icon icon="mdi:${{ error: 'alert-circle-outline', action: 'check-circle-outline', marker: 'bookmark-outline', info: 'information-outline' }[c]}" class="plce-logt-${c}"></ha-icon><span>${n}<small>${d}</small></span></span><span class="plce-logt-c">${box('log', c)}${box('ha', c)}</span>`).join('')}</div>
+      <p class="plce-hint">Each chip turns that kind of entry on or off for Plex Center's log or Home Assistant's (Settings → System → Logs: errors go there as warnings, the rest as info).</p>
       <div class="plce-row"><button class="plce-add" data-logload><ha-icon icon="mdi:refresh"></ha-icon>Refresh</button>
         ${has ? `<button class="plce-add" data-logexport="txt"><ha-icon icon="mdi:export"></ha-icon>Export text</button>
         <button class="plce-add" data-logexport="json"><ha-icon icon="mdi:export"></ha-icon>Export JSON</button>
@@ -8079,7 +8079,7 @@ class PlexCenterCardEditor extends HTMLElement {
       this._saveTv(id, key, el.type === 'checkbox' ? el.checked : el.value.trim());
     }));
     all('[data-loglevel]', (b) => b.addEventListener('click', () => this._loadLog(b.dataset.loglevel)));
-    all('[data-logt]', (b) => b.addEventListener('change', () => { const [t, c] = b.dataset.logt.split('|'); this._loadLog(null, { targets: { [t]: { [c]: b.checked } } }); }));
+    all('[data-logt]', (b) => b.addEventListener('click', () => { const [t, c, v] = b.dataset.logt.split('|'); this._loadLog(null, { targets: { [t]: { [c]: v === '1' } } }); }));
     all('[data-loghaerrors]', (b) => b.addEventListener('click', () => this._loadLog(null, { ha_errors: b.dataset.loghaerrors === '1' })));
     all('[data-loghainfo]', (b) => b.addEventListener('click', () => this._loadLog(null, { ha_info: b.dataset.loghainfo === '1' })));
     all('[data-logexport]', (b) => b.addEventListener('click', () => this._exportLog(b.dataset.logexport)));

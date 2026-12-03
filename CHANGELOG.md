@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.03.197
+
+- **Currently editing** loses its box: the violet upper-case label alone marks it, in less space.
+- **Log settings use chips:** each category has a **Plex Center** and a **Home Assistant** chip (lit = on, tap to switch) instead of checkboxes, so the column headers are gone.
+
 ## v2026.12.03.196
 
 Needs a Home Assistant restart (the integration changed).
