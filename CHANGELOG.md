@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.03.198
+
+- The log's fourth category is named **Info** (workarounds and the Demos timing notes), as intended: Errors, Actions, Markers, Info.
+
 ## v2026.12.03.197
 
 - **Currently editing** loses its box: the violet upper-case label alone marks it, in less space.

@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.03.197
+// Version: v2026.12.03.198
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.03.197';
+const BUILD_NUMBER = 'v2026.12.03.198';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -7512,7 +7512,7 @@ class PlexCenterCardEditor extends HTMLElement {
     const tg = this._logs.targets || { log: { error: true, action: true, marker: true, info: !!(this._logs.level === 'info') }, ha: { error: true } };
     const has = this._logs.list.length, admin = !!this._hass?.user?.is_admin, dis = admin ? '' : ' disabled';
     const CAT = [['error', 'Errors', 'commands a TV didn\'t take, and actions that failed'], ['action', 'Actions', 'each Play and its steps, room and TV power, sleep timers'],
-      ['marker', 'Markers', 'intro, credits and commercial markers, and what the marker hooks did'], ['info', 'Workarounds', 'a refused command done another way; the Demos timing notes']];
+      ['marker', 'Markers', 'intro, credits and commercial markers, and what the marker hooks did'], ['info', 'Info', 'workarounds (a refused command done another way) and the Demos timing notes']];
     const box = (t, c) => { const on = !!tg[t]?.[c];
       return `<button class="plce-pick${on ? ' on' : ''}" data-logt="${t}|${c}|${on ? '0' : '1'}" aria-pressed="${on}"${dis} title="${on ? 'On' : 'Off'}: tap to turn ${on ? 'off' : 'on'}">${on ? '✓ ' : ''}${t === 'log' ? 'Plex Center' : 'Home Assistant'}</button>`; };
     return `<p class="plce-hint">What Plex Center did and what went wrong, kept across restarts (the last 100). Pick what each log records.${admin ? '' : ' Only an administrator can change it.'}</p>
