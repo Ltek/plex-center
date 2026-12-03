@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.02.189
+// Version: v2026.12.03.190
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.02.189';
+const BUILD_NUMBER = 'v2026.12.03.190';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -1647,6 +1647,9 @@ const CARD_CSS = `
 .plc-np-rates { position: absolute; top: 10px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 30%; }
 .plc-np-rates .plc-rate.big { background: var(--plc-bg2); color: var(--primary-text-color); }
 .plc.phone .plc-np-rates { position: static; justify-content: center; max-width: none; order: -1; }
+.plc-np-top { order: -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 30px; }
+.plc-np-top .plc-np-rates { position: static; order: 0; justify-content: flex-start; max-width: none; }
+.plc-np-top .plc-np-showchip { margin-left: auto; }
 .plc-np-app { position: absolute; right: 14px; bottom: 14px; color: var(--secondary-text-color); font-size: .95em; }
 .plc-times.mid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; font-size: .85em; }
 .plc-times.mid > :first-child { text-align: left; } .plc-times.mid > :last-child { text-align: right; }
@@ -2825,7 +2828,14 @@ class PlexCenterCard extends HTMLElement {
     this._root.addEventListener('click', (e) => this._onClick(e));
     this._root.addEventListener('input', (e) => this._onInput(e));
     this._root.addEventListener('change', (e) => this._onChange(e));
-    this._root.addEventListener('pointerdown', (e) => { if (!this._rmScrub(e) && !this._onVolDrag(e)) this._onScrub(e); });
+    this._root.addEventListener('pointerdown', (e) => {
+      if (e.target.closest?.('.plc-side, .plc-npfull')) this._npPress = Date.now();
+      if (!this._rmScrub(e) && !this._onVolDrag(e)) this._onScrub(e);
+    });
+    const lift = () => {   // after the click has run
+      if (this._npPress) setTimeout(() => { this._npPress = false; if (this._npLater) { this._npLater = false; this._npSig = null; this._renderNP(true); } }, 0);
+    };
+    window.addEventListener('pointerup', lift, true); window.addEventListener('pointercancel', lift, true);
     this._wireGestures();
     this._wireHold();
     this._wireDemos();
@@ -4832,6 +4842,8 @@ Object.assign(PlexCenterCard.prototype, {
   // ---- now playing: side panel and full screen
 
   _renderNP(force = false) {
+    // a finger on Now playing: redraw after it lifts (a redraw between down and up loses the tap)
+    if (this._npPress && Date.now() - this._npPress < 15000) { this._npLater = true; return; }
     if (this._avRender()) return;
     const tv = this._tv();
     const np = nowPlaying(this._hass, tv, this._c);
@@ -4855,12 +4867,12 @@ Object.assign(PlexCenterCard.prototype, {
     const side = this._root.querySelector('.plc-side');
     side.hidden = !panel;
     const wasPanel = this._root.dataset.panel === '1';
-    side.innerHTML = panel ? `<div class="plc-phead"></div>${this._panelHtml(np)}` : '';
+    { const h = panel ? `<div class="plc-phead"></div>${this._panelHtml(np)}` : ''; if (side._h !== h) { side._h = h; side.innerHTML = h; } }   // the same: left alone
     this._root.dataset.panel = panel ? '1' : '0';
     if (panel || wasPanel) this._renderTop();
     const full = this._root.querySelector('.plc-npfull-slot');
     const fullOn = this._v.npFull && (np?.live || this._resumeFor(tv) || hold || (!!np && this._v.npForce === tv?.id));
-    if (full) full.innerHTML = fullOn ? `<div class="plc-npfull">${this._panelHtml(np)}</div>` : '';
+    if (full) { const h = fullOn ? `<div class="plc-npfull">${this._panelHtml(np)}</div>` : ''; if (full._h !== h) { full._h = h; full.innerHTML = h; } }
     this._npShown = (panel || fullOn) && tv ? tv.id : null;
     if (this._npEnd) for (const art of this._root.querySelectorAll('.plc-side .plc-side-art, .plc-npfull .plc-side-art')) art.insertAdjacentHTML('beforeend', this._npRing());
     this._progress();
@@ -4955,17 +4967,17 @@ Object.assign(PlexCenterCard.prototype, {
     if (!side) return false;
     const show = this._avShown(), tablet = this._npMode() === 'panel' && !this._phone;
     if (!show || (!tablet && !this._v.avFull)) {
-      if (this._avDrawn) { this._avDrawn = false; this._npSig = null; side.innerHTML = ''; const full = this._root.querySelector('.plc-npfull-slot'); if (full) full.innerHTML = ''; }
+      if (this._avDrawn) { this._avDrawn = false; this._npSig = null; side.innerHTML = ''; side._h = ''; const full = this._root.querySelector('.plc-npfull-slot'); if (full) { full.innerHTML = ''; full._h = ''; } }
       return false;
     }
     this._avDrawn = true;
     if (tablet) {
       this._root.classList.toggle('side', true);
       side.hidden = false;
-      if (!side.querySelector('.plc-avflow')) { side.innerHTML = `<div class="plc-phead"></div><div class="plc-avflow" data-avflow></div>`; this._root.dataset.panel = '1'; this._renderTop(); }
+      if (!side.querySelector('.plc-avflow')) { side.innerHTML = `<div class="plc-phead"></div><div class="plc-avflow" data-avflow></div>`; side._h = null; this._root.dataset.panel = '1'; this._renderTop(); }
     } else {
       const full = this._root.querySelector('.plc-npfull-slot');
-      if (full && !full.querySelector('.plc-avflow')) full.innerHTML = '<div class="plc-npfull"><div class="plc-avflow" data-avflow></div></div>';
+      if (full && !full.querySelector('.plc-avflow')) { full.innerHTML = '<div class="plc-npfull"><div class="plc-avflow" data-avflow></div></div>'; full._h = null; }
     }
     this._avPaint();
     return true;
@@ -5237,9 +5249,12 @@ Object.assign(PlexCenterCard.prototype, {
           const sx = np.live && this._sessionFor(np.tv), dur = Number(np.st?.attributes?.media_duration) || sx?.duration || 0;
           const pills = (sx ? this._ratingPills(sx) : []).join('');
           // Move to [cast] at the row's right end (Open show sits over the picture, top left)
-          const show = move ? '<button class="plc-chip plc-np-showchip" data-movemenu title="Move to a different TV">Move to<ha-icon icon="mdi:cast"></ha-icon></button>' : '';
-          const row = `${np.sub ? `<span class="plc-info-sub">${esc(np.sub)}</span>` : ''}${show}`;
           const run = dur ? `<span class="plc-fact plc-np-run"><ha-icon icon="mdi:clock-outline"></ha-icon>${esc(fmtRun(dur))}</span>` : '<span></span>';
+          // on a phone: the ratings on the left and Move to on the right of one row, right under the picture
+          const btn = move ? '<button class="plc-chip plc-np-showchip" data-movemenu title="Move to a different TV">Move to<ha-icon icon="mdi:cast"></ha-icon></button>' : '';
+          const top = this._phone, show = top ? '' : btn;
+          const row = `${np.sub ? `<span class="plc-info-sub">${esc(np.sub)}</span>` : ''}${show}`;
+          if (top && (pills || btn)) return `<div class="plc-np-top"><span class="plc-np-rates">${pills}</span>${btn}</div>${row ? `<div class="plc-rates plc-np-facts">${row}</div>` : ''}${this._bar(np, run)}${np.live ? '<div class="plc-skipslot" data-skipmk></div>' : ''}`;
           return `${pills ? `<div class="plc-np-rates">${pills}</div>` : ''}${row ? `<div class="plc-rates plc-np-facts${show ? ' withshow' : ''}">${row}</div>` : ''}${this._bar(np, run)}${np.live ? '<div class="plc-skipslot" data-skipmk></div>' : ''}`; })()}${np.live ? this._controls(np) : `<div class="plc-np-ctl">${this._volumeHtml(np)}</div>`}${app && np.live ? `<span class="plc-np-app">${esc(app)}</span>` : ''}${this._upNextHtml(np)}</div></div>`;
   },
 

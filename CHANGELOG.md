@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.03.190
+
+- **Now playing on a phone:** the ratings sit on the left and **Move to** on the right of one row, right under the picture (before: the ratings centred above the title, Move to beside the episode line).
+- **Now playing's buttons take every tap.** They never needed a hold, but Now playing redrew itself whenever anything about the TV or its room changed (an Easy AV Control room sends updates often), and a tap that landed between the finger going down and lifting was lost, so a press often had to be repeated or held. Now nothing is redrawn while a finger is on Now playing (it catches up when it lifts), and a redraw that changes nothing leaves the buttons alone.
+
 ## v2026.12.02.189
 
 Needs a Home Assistant restart (the integration changed).
