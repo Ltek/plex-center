@@ -1,5 +1,20 @@
 # Changelog
 
+## v2026.12.03.192
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Acting on Plex's markers, per TV** (the new **Automations** panel):
+  - **At the credits:** *Nothing*, *Pause*, or *Play the next episode* after N seconds (1–120, default 10), with an **Offset** (seconds after or before the credits start) that also applies to the credits scene / script (**Run**). Pause is only sent when the Plex player and the server both say it plays (every Pause / Play key toggles in Plex). Play next is cancelled when it's paused or stopped meanwhile, and skipped when Plex's own autoplay has already moved on.
+  - **At the intro:** *Skip the intro* (once per episode, off by default), with its own offset. Not after a seek past it.
+  - **Markers → Popup on the card:** off (default), on every Dashboard, only on cards showing this TV, or administrators only. Each marker and what a hook did.
+  - None of it runs while Demos plays on the TV (the log says it was held back).
+- **Every marker's start and end** (intro, credits, final credits, commercial) fires a new **`plex_center_marker`** event (`tv`, `type`, `phase`, `title`, `view_offset`, `seconds_past`, `source`, …) and goes into Plex Center's log as Info, always kept. `plex_center_credits_started` still fires.
+- **The position near a marker comes from the server.** The Plex player's report can be minutes old (the SHIELD); within 20 s of a marker Plex Center reads the server's session (viewOffset) every 2 s. A marker found late this way still fires, unless that part is already over; one passed by a seek doesn't. The log says how many seconds past the marker it fired and where the position came from.
+- **Demos:** a title with a final-credits marker (a film) pauses where its final credits start (new Demo builder setting, on by default); clips without one keep the lead from the end. The timing note says which was used.
+- **Automations panel** (Apps & devices): per TV, the marker actions, the credits scene, the popup and the room (moved out of the TV's settings), and **Automations found**: your automations whose triggers watch a TV's players or their devices, Harmony, or Plex Center's events, with "changes lights" and a button to open each in the automation editor.
+- The card's Up next autoplay doesn't run for a TV set to Play the next episode itself.
+
 ## v2026.12.03.191
 
 - **Search settings** at the top of the card's editor (closed each time the editor opens): type two letters or more to find any setting by its name, its path or its hint, in any section, open or closed, and in every TV's settings. Each result shows where the setting lives (e.g. "TVs › Theater › Automations › At the credits"); tapping it opens the sections, the TV and its sub-panel, scrolls to the setting and flashes it. **Only changed** lists the settings this card (or a TV's settings) has changed. A setting that only shows once another is on (Countdown time, Play: hold for) is found too, with what to turn on first. Esc clears the search.

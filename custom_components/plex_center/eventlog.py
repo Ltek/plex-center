@@ -173,6 +173,14 @@ def action(hass: HomeAssistant, tv: dict[str, Any] | None, what: str, detail: st
     return e
 
 
+def marker(hass: HomeAssistant, tv: dict[str, Any] | None, what: str, detail: str, *, ok: bool = True) -> dict[str, Any]:
+    """A marker seen on a TV (intro, credits, commercial) or what a marker hook did: Info, always kept."""
+    e = action(hass, tv, what, detail, ok=ok)
+    if ok:
+        e["level"] = "marker"
+    return e
+
+
 def record(hass: HomeAssistant, tv: dict[str, Any] | None, action: str, err: Exception | str, *, handled: str = "") -> dict[str, Any]:
     """Note a command the TV didn't take. `handled`: what Plex Center did instead (then it's not an error)."""
     msg = str(err) or err.__class__.__name__

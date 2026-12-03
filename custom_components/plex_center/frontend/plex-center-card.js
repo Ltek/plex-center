@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.03.191
+// Version: v2026.12.03.192
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.03.191';
+const BUILD_NUMBER = 'v2026.12.03.192';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -1823,6 +1823,12 @@ const CARD_CSS = `
 .plc-ask-in > b { font-size: 1.15em; }
 .plc-ask-in > p { margin: 0; opacity: .8; line-height: 1.4; }
 .plc-ask-in .plc-btns { width: 100%; justify-content: center; }
+.plc-mkpops { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 31; display: flex; flex-direction: column; gap: 6px; width: min(460px, calc(100% - 24px)); pointer-events: none; }
+.plc-mkpop { pointer-events: auto; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--plc-a);
+  background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); color: var(--primary-text-color); box-shadow: 0 8px 28px rgba(0,0,0,.45); font: inherit; cursor: pointer; }
+.plc-mkpop > ha-icon { color: var(--plc-a); --mdc-icon-size: 20px; flex: none; }
+.plc-mkpop > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.plc-mkpop small { color: var(--secondary-text-color); font-size: .85em; line-height: 1.35; }
 .plc-sheet { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
 .plc.tablet .plc-sheet { align-items: center; }
 .plc-sheet-in { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; background: var(--card-background-color, var(--ha-card-background, #1c1c1c));
@@ -2706,6 +2712,7 @@ class PlexCenterCard extends HTMLElement {
 
   set hass(h) {
     this._hass = h;
+    this._mkPopSub();
     if (!this._built) { if (this.isConnected) this._build(); return; }
     for (const card of this._extra) card.hass = h;
     if (!this._tq) this._tq = setTimeout(() => { this._tq = null; this._updateStates(); }, 250);
@@ -2742,6 +2749,8 @@ class PlexCenterCard extends HTMLElement {
     }
   }
   disconnectedCallback() {
+    const mk = this._mkPopOn; this._mkPopOn = null;
+    mk?.then?.((u) => typeof u === 'function' && u()).catch?.(() => {});
     this._detached = true;
     window.removeEventListener('plex-center-preview', this._onPreview);
     this._pvRo?.disconnect(); this._pvRo = null;
@@ -5207,7 +5216,7 @@ Object.assign(PlexCenterCard.prototype, {
     if (this._stopAfter === u.cur) {
       this._upFired = u.cur; this._stopAfter = null;
       this._hass.callService('plex_center', 'control', { tv: np.tv.id, action: 'stop' }).catch(() => {});
-    } else if (cfg(this._c, 'up_next_autoplay') && u.left <= 2) {
+    } else if (cfg(this._c, 'up_next_autoplay') && u.left <= 2 && np.tv?.settings?.at_credits !== 'next') {   // the TV plays next by itself
       this._upFired = u.cur;
       setTimeout(() => this._hass.callService('plex_center', 'play', { tv: np.tv.id, key: String(u.next.key), mode: 'play' }).catch(() => {}), 3000);
     }
@@ -5345,8 +5354,28 @@ Object.assign(PlexCenterCard.prototype, {
         .then((d) => { if (d) { this._renderNP(true); this._appSig = null; this._updateStates(); } }).catch(() => {});
     }
   },
+  /** The marker popups (a TV's Automations → Popup on the card): one subscription per card. */
+  _mkPopSub() {
+    const conn = this._hass?.connection;
+    if (this._mkPopOn || !conn?.subscribeMessage) return;
+    this._mkPopOn = Promise.resolve(conn.subscribeMessage((d) => this._mkPop(d), { type: 'plex_center/markers/subscribe' })).catch(() => { this._mkPopOn = null; return null; });
+  },
+  _mkPop(d) {
+    if (!d || !this._root?.isConnected) return;
+    if (d.popup === 'tv' && d.tv !== this._tv()?.id) return;   // only cards showing that TV
+    let box = this._root.querySelector('.plc-mkpops');
+    if (!box) { box = document.createElement('div'); box.className = 'plc-mkpops'; this._root.appendChild(box); }
+    const el = document.createElement('button');
+    el.className = 'plc-mkpop'; el.type = 'button'; el.title = 'Close';
+    el.innerHTML = `<ha-icon icon="mdi:bookmark-outline"></ha-icon><span><b>${esc(d.title || 'Marker')}</b><small>${esc(d.text || '')}</small></span>`;
+    el.addEventListener('click', () => el.remove());
+    box.appendChild(el);
+    while (box.children.length > 4) box.firstElementChild.remove();
+    setTimeout(() => el.remove(), 8000);
+  },
   _updateStates() {
     if (!this._root) return;
+    this._mkPopSub();
     this._avFetch();
     const psig = JSON.stringify(this._tvs().map((t) => [t.id, tvPower(this._hass, t), realOn(this._hass, t)]));
     if (this._psig !== undefined && psig !== this._psig) { clearTimeout(this._rsT); this._rsT = setTimeout(() => this._fetchResumes(true), 2500); }
@@ -5869,7 +5898,7 @@ const EDITOR_CSS = `
         .plce-reset:hover { color: var(--ltek-c-icon-hover); }
         .plce-reset ha-icon { --mdc-icon-size: var(--ltek-icon-sm); }
         .plce-list { display: flex; flex-direction: column; gap: var(--ltek-sp-2); }
-        .plce-log.error .plce-item-h ha-icon { color: var(--error-color, #db4437); } .plce-log.action .plce-item-h ha-icon { color: var(--success-color, #43a047); } .plce-log.info .plce-item-h ha-icon { color: var(--info-color, #039be5); }
+        .plce-log.error .plce-item-h ha-icon { color: var(--error-color, #db4437); } .plce-log.action .plce-item-h ha-icon { color: var(--success-color, #43a047); } .plce-log.marker .plce-item-h ha-icon { color: var(--info-color, #039be5); } .plce-log.info .plce-item-h ha-icon { color: var(--info-color, #039be5); }
         .plce-item { display: flex; flex-direction: column; gap: var(--ltek-sp-1); padding: var(--ltek-sp-2) var(--ltek-sp-3);
           background: var(--ltek-c-surface-raised); border-radius: var(--ltek-r-card); }
         .plce-item-h { display: flex; align-items: center; gap: var(--ltek-sp-2); }
@@ -5902,6 +5931,9 @@ const EDITOR_CSS = `
         .plce-sub-body { padding: 0 var(--ltek-sp-4) var(--ltek-sp-4); }
         .plce-act { border: none; background: none; padding: 0; cursor: pointer; color: var(--ltek-c-icon); flex: none; line-height: 0; }
         .plce-act.on { color: var(--ltek-c-accent); }
+        .plce-autorow { display: flex; align-items: center; gap: var(--ltek-sp-2); padding: 6px 0; border-top: 1px solid var(--divider-color, #333); }
+        .plce-autotxt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+        .plce-autotxt small { color: var(--secondary-text-color); overflow-wrap: anywhere; }
         .plce-tvrow { display: flex; align-items: center; gap: var(--ltek-sp-2); padding: 2px 0; border-top: 1px solid var(--divider-color, #333); }
         .plce-tvrow:first-child { border-top-color: transparent; }
         .plce-tvrow > .plce-check { flex: 1 1 auto; min-width: 0; margin: 0; }
@@ -5948,7 +5980,7 @@ const INTEGRATION_USES = {
 /** Integrations that serve one TV each (shown with a chip per TV), and the TV setting that names its entity. */
 const DEVICE_INTEGRATIONS = { pipup: 'pipup', androidtv: 'adb', androidtv_remote: 'remote', plex: 'plex_client', cast: 'cast', easy_av_control: 'av' };
 /** A TV's settings, each a flat sub-panel (TVs → the pencil). */
-const TV_PARTS = [['players', 'Players'], ['commands', 'Command mappings'], ['options', 'Playback Command Options'], ['auto', 'Automations']];
+const TV_PARTS = [['players', 'Players'], ['commands', 'Command mappings'], ['options', 'Playback Command Options']];
 /** Settings that only show once another is on: [their label, the key that shows them]. Search finds them and says so. */
 const FIND_HIDDEN = [['Countdown time', 'surprise_countdown'], ['Surprise me shows', 'surprise'], ['Play: hold for', 'hold_play']];
 const REVEAL_KEYS = new Set(['calendar', 'watching_resume', 'hold_play', 'np_auto_close', 'np_volume', 'watching_home', 'watching_cal', 'watching_lib', 'watching_coll_home', 'watching_coll_cal', 'watching_coll_lib', 'page_style', ...PAGE_ALL.filter((k) => !/_px$|_blur$|_spread$|_opacity$|_width$|_x$|_y$|radius|height|gap/.test(k)), ...SCREENS.flatMap(([sc]) => [`${sc}_header`, `${sc}_now_playing`]), 'up_next', 'tv_label', 'surprise', 'surprise_style', 'fit_screen', ...SCREENS.map(([sc]) => `home_fill_${sc}`), 'layout', 'image_style', 'now_playing', 'tv_picker', 'lock', 'client_choice', 'card_shadow']);
@@ -6222,7 +6254,8 @@ class PlexCenterCardEditor extends HTMLElement {
       <datalist id="plce-dm-ents">${ents.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
       ${this._sub('dm-end', 'At the end of each clip', `${pick('end', 'Then', [['pause', 'Pause (the last frame stays)'], ['stop', 'Stop']])}
         ${field('lead_s', 'This long before its end', '3', { num: true, unit: 's' })}
-        ${chk('lead_auto', "Plus how late this TV's pauses land (learned from each clip)")}${field('gap_s', 'Then the next clip after', '3', { num: true, unit: 's' })}
+        ${chk('lead_auto', "Plus how late this TV's pauses land (learned from each clip)")}
+        ${chk('credits_marker', 'A title with a final-credits marker (a film) pauses where its final credits start')}${field('gap_s', 'Then the next clip after', '3', { num: true, unit: 's' })}
         ${field('last_pause_s', 'After the last clip, the session ends after', '10', { num: true, unit: 's' })}
         <p class="plce-hint">With Pause, each clip's last frame stays on screen until the next one opens over it, and after the last clip it stays there (the session's end changes nothing on the TV). Stopping a little before the end keeps Plex's "up next" screen away. After each pause Plex Center checks where the clip really stopped (the event log shows it) and, when learning is on, adds how late that was to the lead.${got.lag ? ` Learned for this TV: +${esc(got.lag)} s.` : ''} The volume is never changed.</p>`)}
       ${this._sub('dm-session', 'Demo session', `<p class="plce-hint">Set at the start of a demo and set back at its end (also when it's stopped, fails, or Home Assistant restarts): for example a lighting-automation bypass. On / off, an option or a number; scripts and scenes just run.</p>
@@ -6257,6 +6290,14 @@ class PlexCenterCardEditor extends HTMLElement {
       ${(t.settings || {}).power_entity || (t.settings || {}).status_entity ? '<p class="plce-hint">This TV has a Room power / status of its own (below): Play uses that instead.</p>' : ''}` : ''}`;
   }
   _tvSettings(t) {
+    const h = this._tvH(t), { txt } = h;
+    const head = `${txt('name', 'Name', t.name)}${txt('plex_user', 'Plex user', 'server owner')}`;
+    const parts = this._tvParts(t, h);
+    return head + TV_PARTS.map(([v, n]) => this._sub(`tvp:${t.id}:${v}`, n, parts[v])).join('')
+      + `<p class="plce-hint">At the credits, Skip intro, the marker popup and the room are in <b>Automations</b>. <button class="plce-pick" data-goto="automations"><ha-icon icon="mdi:robot-outline"></ha-icon>Automations</button></p>`;
+  }
+  /** The field helpers of a TV's settings (saved in the integration; admins edit them). */
+  _tvH(t) {
     const set = t.settings || {}, admin = !!this._hass?.user?.is_admin, dis = admin ? '' : ' disabled';
     const state = (e) => {
       if (!e) return '';
@@ -6268,11 +6309,41 @@ class PlexCenterCardEditor extends HTMLElement {
     const txt = (k, label, ph) => `<div class="plce-row plce-nowrap"><label class="lbl">${label}</label><input type="text" data-tvset="${esc(t.id)}|${k}" value="${esc(set[k] ?? '')}" placeholder="${esc(ph)}"${dis}></div>`;
     const num = (k, label, def) => `<div class="plce-row plce-nowrap"><label class="lbl">${label}</label><input type="number" data-tvset="${esc(t.id)}|${k}" value="${esc(set[k] ?? def)}" style="width:6em"${dis}> s</div>`;
     const room = !!(set.power_entity || set.status_entity);
-    const head = `${txt('name', 'Name', t.name)}${txt('plex_user', 'Plex user', 'server owner')}`;
-    const parts = this._tvParts(t, { set, dis, ent, txt, num, room });
-    return head + TV_PARTS.map(([v, n]) => this._sub(`tvp:${t.id}:${v}`, n, parts[v])).join('');
+    const pick = (k, label, opts) => `<div class="plce-row plce-nowrap"><label class="lbl">${label}</label><select data-tvset="${esc(t.id)}|${k}"${dis}>${opts
+      .map(([v, n]) => `<option value="${v}"${(set[k] || '') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`;
+    const sec = (k, label, def, lo, hi) => `<div class="plce-row plce-nowrap"><label class="lbl">${label}</label><input type="number" min="${lo}" max="${hi}" data-tvset="${esc(t.id)}|${k}" value="${esc(set[k] ?? def)}" style="width:6em"${dis}> s</div>`;
+    const chk = (k, label) => `<label class="plce-check"><input type="checkbox" data-tvset="${esc(t.id)}|${k}"${set[k] ? ' checked' : ''}${dis}>${label}</label>`;
+    return { set, dis, ent, txt, num, room, pick, sec, chk };
   }
-  _tvParts(t, { set, dis, ent, txt, num, room }) {
+  /** Automations: per TV, what happens at its markers and with its room; then the automations found for the TVs. */
+  _autoBody() {
+    const tvs = this._conf?.tvs || [];
+    if (!tvs.length) return '<p class="plce-hint">No TVs yet (TVs, under Apps &amp; devices).</p>';
+    return `<p class="plce-hint">What Plex Center does by itself on each TV: at the credits and the intro (Plex's markers), and with its room. Saved in the Plex Center integration, so they work with no Dashboard open.${this._hass?.user?.is_admin ? '' : ' Only an administrator can change them.'}</p>
+      ${tvs.map((t) => this._sub(`auto:${t.id}`, esc(t.name), this._tvParts(t, this._tvH(t)).auto)).join('')}
+      ${this._sub('auto-found', 'Automations found', this._autoFoundBody())}`;
+  }
+  _autoFoundBody() {
+    const a = this._autos;
+    if (!this._hass?.user?.is_admin) return '<p class="plce-hint">Only an administrator can see the automations.</p>';
+    if (!a) return '<p class="plce-hint">Loading…</p>';
+    if (a.failed) return `<p class="plce-hint" style="color:var(--ltek-c-error)">${esc(a.failed)} (restart Home Assistant after updating Plex Center).</p>`;
+    const row = (x) => `<div class="plce-autorow"><div class="plce-autotxt"><span>${esc(x.name)}${x.lights ? ' <span class="plce-badge">changes lights</span>' : ''}</span>
+        <small>Trigger: ${esc((x.why || []).join(', '))}</small></div>
+        ${x.id ? `<button class="plce-act" data-autoopen="${esc(x.id)}" title="Open in the automation editor"><ha-icon icon="mdi:open-in-new"></ha-icon></button>` : ''}</div>`;
+    const groups = Object.entries(a.tvs || {}).map(([id, list]) => (list.length ? `<div class="plce-group">${esc((a.names || {})[id] || id)}</div>${list.map(row).join('')}` : '')).join('');
+    const other = (a.other || []).length ? `<div class="plce-group">Harmony and Plex Center's events</div>${a.other.map(row).join('')}` : '';
+    return `<p class="plce-hint">Your automations whose triggers watch a TV's players (or their devices), Harmony, or Plex Center's events, so a scene that already follows the SHIELD or a Harmony activity isn't set up twice.</p>
+      ${groups || other ? groups + other : '<p class="plce-hint">None found.</p>'}
+      <button class="plce-pick" data-autoreload><ha-icon icon="mdi:refresh"></ha-icon>Look again</button>`;
+  }
+  _loadAutos(force = false) {
+    if (!this._hass?.user?.is_admin || (this._autos && !force)) return;
+    this._autos = null;
+    ws(this._hass, 'automations', {}).then((r) => { this._autos = r || { tvs: {}, other: [] }; }).catch((e) => { this._autos = { failed: e?.message || String(e) }; })
+      .finally(() => { if (this.isConnected !== false) this._render(); });
+  }
+  _tvParts(t, { set, dis, ent, txt, num, room, pick, sec, chk }) {
     return {
       players: `${ent('pipup', 'PiPup', 'plce-dl-pipup')}${ent('adb', 'ADB', 'plce-dl-androidtv')}${ent('remote', 'Android TV Remote', 'plce-dl-androidtv_remote')}
       ${ent('cast', 'Cast', 'plce-dl-cast')}${ent('plex_client', 'Plex player', 'plce-dl-plex')}
@@ -6288,8 +6359,17 @@ class PlexCenterCardEditor extends HTMLElement {
       <p class="plce-hint">When a TV's Plex app can't seek exactly (the SHIELD, the TCLs): how far one press goes in its Plex app (Plex: Settings → Player). A jump of 1–2 presses goes through the Android TV Remote; a seek sends every press in one ADB command.</p>
       ${num('skip_forward', 'Skip forward', 30)}${num('skip_back', 'Skip back', 10)}`,
       auto: `<div class="plce-group">At the credits</div>
-      <p class="plce-hint">When the final credits start (Plex's credits marker), run this scene or script, for example to bring the lights up. Automations can also use the plex_center_credits_started event.</p>
+      ${pick('at_credits', 'Action', [['', 'Nothing'], ['pause', 'Pause'], ['next', 'Play the next episode']])}
+      ${set.at_credits === 'next' ? `${sec('next_after_s', 'After', 10, 1, 120)}<p class="plce-hint">Turn off Plex's own autoplay on this TV, or both start an episode (if Plex has moved on by then, Plex Center doesn't).</p>` : ''}
+      ${sec('credits_offset', 'Offset', 0, -300, 300)}<p class="plce-hint">Seconds after (+) or before (−) the credits start, for the action and Run below. Pause only presses Pause when the Plex player and the server both say it plays.</p>
+      <p class="plce-hint">Run: a scene or script at the credits too (with the offset above), for example to bring the lights up. Automations can also use the <code>plex_center_marker</code> event (every marker's start and end) or <code>plex_center_credits_started</code>.</p>
       ${ent('credits_entity', 'Run', 'plce-dl-credits', 'scene or script')}
+      <div class="plce-group">At the intro</div>
+      ${chk('skip_intro', 'Skip the intro (once per episode)')}
+      ${set.skip_intro ? `${sec('intro_offset', 'Offset', 0, -30, 60)}<p class="plce-hint">Seconds after (+) or before (−) the intro starts. Not after a seek past it.</p>` : ''}
+      <div class="plce-group">Markers</div>
+      ${pick('marker_popup', 'Popup on the card', [['', 'Off'], ['all', 'On every Dashboard'], ['tv', 'Only on cards showing this TV'], ['admin', 'Administrators only']])}
+      <p class="plce-hint">Each marker (intro, credits, final credits, commercial, start and end) and what a hook did, for testing. They're always in Plex Center's log (Info) and fire the <code>plex_center_marker</code> event. None of this runs while Demos plays on the TV.</p>
       ${this._avSetting(t, dis)}
       <div class="plce-group">Room (a theater with several devices)</div>
       <p class="plce-hint">Without Easy AV Control: what turns the room on and off, and when it's ready.</p>
@@ -7342,7 +7422,7 @@ class PlexCenterCardEditor extends HTMLElement {
     if (this._logs.error) return `<p class="plce-hint">${esc(this._logs.error)} (restart Home Assistant after updating Plex Center).</p>`;
     const when = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const rows = this._logs.list.map((e) => `<div class="plce-item plce-log ${e.level}"><div class="plce-item-h">
-        <ha-icon icon="mdi:${e.level === 'action' ? 'check-circle-outline' : e.level === 'info' ? 'information-outline' : 'alert-circle-outline'}"></ha-icon>
+        <ha-icon icon="mdi:${e.level === 'action' ? 'check-circle-outline' : e.level === 'marker' ? 'bookmark-outline' : e.level === 'info' ? 'information-outline' : 'alert-circle-outline'}"></ha-icon>
         <span class="plce-name">${esc(e.tv)} · ${esc(e.action)}</span><span class="plce-badge">${esc(when(e.last))}${e.count > 1 ? ` · ×${e.count}` : ''}</span></div>
         <p class="plce-hint" style="margin:0">${esc(e.message)}</p>
         ${e.handled ? `<p class="plce-hint" style="margin:0"><b>Worked around:</b> ${esc(e.handled)}</p>` : ''}
@@ -7452,6 +7532,7 @@ class PlexCenterCardEditor extends HTMLElement {
       ${this._panel('demos', 'mdi:filmstrip-box-multiple', 'Demo builder', this._demosBody())}
       <div class="plce-gh">Apps &amp; devices</div>
       ${this._panel('tvs', 'mdi:television-play', 'TVs', this._tvsBody())}
+      ${this._panel('automations', 'mdi:robot-outline', 'Automations', this._autoBody())}
       ${this._panel('integrations', 'mdi:puzzle', 'Integrations found', this._integrationsBody())}
       ${this._panel('log', 'mdi:text-box-search-outline', 'Log', this._logBody())}
       <div class="plce-foot">Plex Center Card (Ltek) ${BUILD_NUMBER}</div></div>`;
@@ -7468,6 +7549,7 @@ class PlexCenterCardEditor extends HTMLElement {
         this.querySelectorAll('details.plce-sec[open]').forEach((o) => { if (o !== d) { o.open = false; this._open.delete(o.dataset.panel); } });
         this._open.add(d.dataset.panel);
         if (d.dataset.panel === 'log') this._loadLog();
+        if (d.dataset.panel === 'automations') this._loadAutos();
         if (d.dataset.panel === 'header' && SHOWN.screen) {   // edit the layout the preview is using
           const k = layoutKeyFor(this._config, SHOWN.screen), want = k.startsWith('lay:') ? k : null;
           if ((this._hdrFor || null) !== want) { this._hdrFor = want; this._render(); }
@@ -7893,6 +7975,11 @@ class PlexCenterCardEditor extends HTMLElement {
     all('[data-dmeopen]', (el) => el.addEventListener('click', () => {
       const t = (this._conf?.tvs || []).find((x) => x.id === this._dmTvCur);
       if (t) openDemoBuilder(this._hass, t, () => this._dmEdLoad(t.id, true));
+    }));
+    all('[data-autoreload]', (b) => b.addEventListener('click', () => this._loadAutos(true)));
+    all('[data-autoopen]', (b) => b.addEventListener('click', () => {
+      history.pushState(null, '', `/config/automation/edit/${encodeURIComponent(b.dataset.autoopen)}`);
+      window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
     }));
     all('[data-tvedit]', (b) => b.addEventListener('click', (e) => { e.preventDefault(); const id = b.dataset.tvedit; this._tvEdit = this._tvEdit === id ? null : id; this._render(); }));
     this._wireFind();

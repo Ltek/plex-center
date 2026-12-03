@@ -36,6 +36,7 @@ DEFAULTS: dict[str, Any] = {
     "end": "pause",        # pause | stop: what happens just before a clip's end
     "lead_s": 3.0,         # how long before the end it's paused / stopped (keeps Plex's post-play screen away)
     "lead_auto": True,     # … plus how late this TV's pauses land, learned from each clip (see Demos.lag)
+    "credits_marker": True,  # a title with a final-credits marker (a film) pauses there instead of near its end
     "gap_s": 3,            # between clips
     "last_pause_s": 10,    # after the last clip: the session ends this long later (the clip stays paused on its last frame)
     "start_entity": "",    # set when a demo session starts …
@@ -49,7 +50,7 @@ DEFAULTS: dict[str, Any] = {
     "popup_s": 5,
 }
 NUMS = {"lead_s": (0.0, 10.0), "gap_s": (0, 120), "last_pause_s": (0, 3600), "popup_s": (1, 60)}
-BOOLS = ("enabled", "popup_label", "popup_number", "lead_auto")
+BOOLS = ("enabled", "popup_label", "popup_number", "lead_auto", "credits_marker")
 TEXTS = ("library", "start_value", "stop_value", "popup_start", "popup_end")
 ENTITIES = ("start_entity", "stop_entity")
 
@@ -649,6 +650,17 @@ class Runner:
             raise HomeAssistantError(f"{label}: Plex didn't say how long it is")
         lag = self.demos.lag(self.tv[TV_ID]) if s.get("lead_auto", True) else 0.0
         aim = max(0.5, dur - float(s["lead_s"]) - lag)
+        self._point = f"lead {float(s['lead_s']):g} s from the end"
+        mk = getattr(self.demos, "markers", None)
+        if s.get("credits_marker", True) and mk is not None:   # a film: pause where its final credits start
+            try:
+                found = await mk.async_get(self.tv, key)
+            except Exception:  # noqa: BLE001 - no markers: the lead from the end
+                found = {}
+            fin = next((m for m in found.get("list") or [] if m.get("type") == "final_credits"), None)
+            if fin and 0 < fin["start"] < dur:
+                aim = max(0.5, float(fin["start"]) - lag)
+                self._point = f"the final-credits marker at {fin['start']:g} s"
         self._set("playing")
         idle_since = None
         moved_pos, moved_at = None, time.time()
@@ -681,8 +693,8 @@ class Runner:
         await control(self.hass, self.tv, "pause" if s["end"] == "pause" else "stop")
         self.last_timing = {"clip": self.i + 1, "at": round(pos, 1), "aim": round(aim, 1), "length": round(dur, 1),
                             "lead": round(float(s["lead_s"]) + lag, 1), "ended": None, "result": "checking"}
-        record(self.hass, self.tv, "demo timing", f"clip {self.i + 1}: {s['end']} sent at {pos:.1f} s (aimed {aim:.1f} s of {dur:.1f} s, "
-               f"lead {float(s['lead_s']):g} s + learned {lag:g} s)", handled="timing note")
+        record(self.hass, self.tv, "demo timing", f"clip {self.i + 1}: {s['end']} sent at {pos:.1f} s (aimed {aim:.1f} s of {dur:.1f} s: "
+               f"{getattr(self, '_point', 'the lead')} + learned {lag:g} s)", handled="timing note")
         if s["end"] == "pause":
             self.hass.async_create_background_task(self._check_end(dict(self.last_timing), key, pos, sent_at, dur, s),
                                                    f"plex_center demo end check {self.tv[TV_ID]}")

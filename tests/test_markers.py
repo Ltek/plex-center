@@ -21,9 +21,11 @@ def m(kind, start, end, final=False):
 def test_parse_markers() -> None:
     item = SimpleNamespace(markers=[m("intro", 30, 90), m("credits", 100, 120), m("credits", 3400, 3600, final=True),
                                     m("commercial", 10, 20), m("intro", 50, 40)])
-    assert parse_markers(item) == {"intro": [30, 90], "credits": [3400, 3600]}
+    assert parse_markers(item) == {"intro": [30, 90], "credits": [3400, 3600], "list": [
+        {"type": "commercial", "start": 10, "end": 20}, {"type": "intro", "start": 30, "end": 90},
+        {"type": "credits", "start": 100, "end": 120}, {"type": "final_credits", "start": 3400, "end": 3600}]}
     assert parse_markers(SimpleNamespace(markers=[m("credits", 100, 120), m("credits", 3000, 3100)]))["credits"] == [3000, 3100]
-    assert parse_markers(SimpleNamespace()) == {"intro": None, "credits": None}
+    assert parse_markers(SimpleNamespace()) == {"intro": None, "credits": None, "list": []}
 
 
 def _player(hass: HomeAssistant, pos: float, state: str = "playing", key: str = "42") -> None:

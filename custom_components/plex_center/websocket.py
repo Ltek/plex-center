@@ -37,7 +37,7 @@ INTEGRATIONS = ["plex", "pipup", "androidtv", "androidtv_remote", "cast", "tautu
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands and the image view (once)."""
-    for fn in (ws_config, ws_items, ws_hubs, ws_item, ws_random, ws_sessions, ws_search, ws_filters, ws_plex_hubs, ws_letters, ws_calendar,
+    for fn in (ws_marker_subscribe, ws_automations, ws_config, ws_items, ws_hubs, ws_item, ws_random, ws_sessions, ws_search, ws_filters, ws_plex_hubs, ws_letters, ws_calendar,
                ws_resumes, ws_resume_forget, ws_app_media, ws_log, ws_log_clear, ws_tv_update, ws_sleep, ws_markers, ws_av, ws_av_pending,
                ws_commands, ws_demos, ws_demos_clips, ws_demos_settings, ws_demos_label, ws_demos_collection, ws_demos_subscribe):
         websocket_api.async_register_command(hass, fn)
@@ -54,9 +54,11 @@ EDIT_ENTITY = {TV_PIPUP: ("media_player",), TV_ADB: ("media_player",), TV_REMOTE
                TV_PLEX: ("media_player",), TV_VOLUME: ("media_player",), TV_POWER: ROOM_DOMAINS, TV_STATUS: (),
                TV_CREDITS: ("scene", "script")}
 EDIT_TEXT = (TV_NAME, TV_USER, TV_POWER_ON, TV_POWER_OFF, TV_READY, TV_BUSY, TV_FAIL)
-EDIT_NUM = {TV_SKIP_FWD: (5, 600, 30), TV_SKIP_BACK: (5, 600, 10), TV_READY_S: (10, 900, 120)}
-EDIT_BOOL = (TV_ROOM_OFF,)
-EDITABLE = (*EDIT_ENTITY, *EDIT_TEXT, *EDIT_NUM, *EDIT_BOOL, TV_ROUTE, TV_AV, "av_play", "cmd_map")
+EDIT_NUM = {TV_SKIP_FWD: (5, 600, 30), TV_SKIP_BACK: (5, 600, 10), TV_READY_S: (10, 900, 120),
+            "credits_offset": (-300, 300, 0), "next_after_s": (1, 120, 10), "intro_offset": (-30, 60, 0)}
+EDIT_BOOL = (TV_ROOM_OFF, "skip_intro")
+EDIT_CHOICE = {"at_credits": ("pause", "next"), "marker_popup": ("all", "tv", "admin")}   # empty: the default (nothing / off)
+EDITABLE = (*EDIT_ENTITY, *EDIT_TEXT, *EDIT_NUM, *EDIT_BOOL, *EDIT_CHOICE, TV_ROUTE, TV_AV, "av_play", "cmd_map")
 
 
 def apply_tv_changes(tv: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -102,6 +104,13 @@ def apply_tv_changes(tv: dict[str, Any], changes: dict[str, Any]) -> dict[str, A
                 out.pop(k, None)
             else:
                 out[k] = n
+        elif k in EDIT_CHOICE:
+            if empty or v in ("off", "nothing"):
+                out.pop(k, None)
+            elif v in EDIT_CHOICE[k]:
+                out[k] = v
+            else:
+                raise ValueError(f"{k} must be one of {', '.join(EDIT_CHOICE[k])}")
         elif k in EDIT_BOOL:
             if v:
                 out[k] = True
@@ -770,6 +779,34 @@ def ws_demos_subscribe(hass: HomeAssistant, connection, msg) -> None:
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, dm.SIGNAL, _send)
     connection.send_result(msg["id"])
     _send()
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/markers/subscribe"})
+@callback
+def ws_marker_subscribe(hass: HomeAssistant, connection, msg) -> None:
+    """The marker popups: each marker seen on a TV whose popup is on (admin only: to administrators only)."""
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect  # noqa: PLC0415
+
+    from .markers import SIGNAL_MARKER  # noqa: PLC0415
+    admin = bool(getattr(connection.user, "is_admin", False))
+
+    @callback
+    def _send(data: dict[str, Any]) -> None:
+        if data.get("popup") == "admin" and not admin:
+            return
+        connection.send_message(websocket_api.event_message(msg["id"], data))
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_MARKER, _send)
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/automations", vol.Optional("entry_id"): str})
+@websocket_api.require_admin
+@callback
+def ws_automations(hass: HomeAssistant, connection, msg) -> None:
+    """Automations that react to the TVs (their players, Harmony, Plex Center's events): per TV and others."""
+    from .automations import related  # noqa: PLC0415
+    entry = _entry(hass, msg.get("entry_id"))
+    connection.send_result(msg["id"], related(hass, entry.runtime_data.tvs))
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/markers", vol.Optional("entry_id"): str, vol.Required("tv"): str})

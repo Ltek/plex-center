@@ -189,6 +189,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlexCenterConfigEntry) -
     from .markers import Markers  # noqa: PLC0415
 
     markers = Markers(hass, entry.runtime_data.conn)
+    markers.entry = entry
     markers.track(entry.runtime_data.tvs)
     entry.runtime_data.markers = markers
     entry.async_on_unload(markers.stop)
@@ -197,6 +198,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlexCenterConfigEntry) -
     demos = Demos(hass, entry.entry_id, entry.runtime_data.conn)
     await demos.async_load(entry.runtime_data.tvs)
     entry.runtime_data.demos = demos
+    demos.markers = markers   # the final-credits pause point
 
     async def _end_demos() -> None:
         await demos.async_stop_all()
