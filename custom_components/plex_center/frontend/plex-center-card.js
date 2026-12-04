@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.03.198
+// Version: v2026.12.04.199
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.03.198';
+const BUILD_NUMBER = 'v2026.12.04.199';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -5296,7 +5296,7 @@ Object.assign(PlexCenterCard.prototype, {
       const want = h.to + (np.st.state === 'playing' ? (Date.now() - h.at) / 1000 : 0);
       const rep = Date.parse(np.st.attributes.media_position_updated_at || '') || 0;
       // let go once the seek is done and the TV has reported a position since (Plex reports every few seconds)
-      if ((h.done && rep > h.done) || Date.now() - h.at > 30000) this._seekHeld = null; else held = want;
+      if ((h.done && rep > h.done) || Date.now() - h.at > 60000) this._seekHeld = null;   // a checked seek can take 20 s or more else held = want;
     }
     const p = this._seekTo ?? held ?? live ?? 0;
     r.querySelectorAll('[data-bar] .plc-bar-fill').forEach((f) => { f.style.width = d ? `${Math.min(100, (p / d) * 100)}%` : '0'; });
@@ -6435,7 +6435,9 @@ class PlexCenterCardEditor extends HTMLElement {
       ${ent('volume_entity', 'Volume player', 'plce-dl-mp', "the TV's own")}
       <div class="plce-group">Seeking with skip keys</div>
       <p class="plce-hint">When a TV's Plex app can't seek exactly (the SHIELD, the TCLs): how far one press goes in its Plex app (Plex: Settings → Player). A jump of 1–2 presses goes through the Android TV Remote; a seek sends every press in one ADB command.</p>
-      ${num('skip_forward', 'Skip forward', 30)}${num('skip_back', 'Skip back', 10)}`,
+      ${num('skip_forward', 'Skip forward', 30)}${num('skip_back', 'Skip back', 10)}
+      <div class="plce-row plce-nowrap"><label class="lbl">Presses per group</label><input type="number" min="1" max="40" data-tvset="${esc(t.id)}|seek_group" value="${esc(set.seek_group ?? 3)}" style="width:6em"${dis}></div>
+      <p class="plce-hint">A seek is checked: it plans from where playback really is (the Plex server), sends the presses in groups this size 1 s apart, waits for the new position, and plans the rest from there (up to 4 rounds). Smaller groups for a TV whose Plex app drops quick presses (the TCLs: 3); larger is quicker where it takes them all. Each seek and its rounds are in the Log (Actions).</p>`,
       auto: {
         credits: `      ${pick('at_credits', 'Action', [['', 'Nothing'], ['pause', 'Pause'], ['next', 'Play the next episode']])}
       ${set.at_credits === 'next' ? `${sec('next_after_s', 'After', 10, 1, 120)}<p class="plce-hint">Turn off Plex's own autoplay on this TV, or both start an episode (if Plex has moved on by then, Plex Center doesn't).</p>` : ''}
@@ -7515,7 +7517,7 @@ class PlexCenterCardEditor extends HTMLElement {
       ['marker', 'Markers', 'intro, credits and commercial markers, and what the marker hooks did'], ['info', 'Info', 'workarounds (a refused command done another way) and the Demos timing notes']];
     const box = (t, c) => { const on = !!tg[t]?.[c];
       return `<button class="plce-pick${on ? ' on' : ''}" data-logt="${t}|${c}|${on ? '0' : '1'}" aria-pressed="${on}"${dis} title="${on ? 'On' : 'Off'}: tap to turn ${on ? 'off' : 'on'}">${on ? '✓ ' : ''}${t === 'log' ? 'Plex Center' : 'Home Assistant'}</button>`; };
-    return `<p class="plce-hint">What Plex Center did and what went wrong, kept across restarts (the last 100). Pick what each log records.${admin ? '' : ' Only an administrator can change it.'}</p>
+    return `<p class="plce-hint">What Plex Center did and what went wrong, kept across restarts (the last 500). Pick what each log records.${admin ? '' : ' Only an administrator can change it.'}</p>
       <div class="plce-logt">
         ${CAT.map(([c, n, d]) => `<span class="plce-logt-n"><ha-icon icon="mdi:${{ error: 'alert-circle-outline', action: 'check-circle-outline', marker: 'bookmark-outline', info: 'information-outline' }[c]}" class="plce-logt-${c}"></ha-icon><span>${n}<small>${d}</small></span></span><span class="plce-logt-c">${box('log', c)}${box('ha', c)}</span>`).join('')}</div>
       <p class="plce-hint">Each chip turns that kind of entry on or off for Plex Center's log or Home Assistant's (Settings → System → Logs: errors go there as warnings, the rest as info).</p>

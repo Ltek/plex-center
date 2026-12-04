@@ -27,7 +27,7 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN, TV_ADB, TV_NAME, TV_PIPUP
 
 _LOGGER = logging.getLogger(__package__)
-KEEP = 100
+KEEP = 500
 SAME_S = 600
 PIPUP_A11Y = "nl.rogro82.pipup/nl.rogro82.pipup.PiPupAccessibilityService"
 

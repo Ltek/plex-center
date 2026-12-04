@@ -1,4 +1,5 @@
 """Playback routes: the exact HA calls each route makes."""
+import asyncio
 
 from unittest.mock import AsyncMock, patch
 
@@ -288,9 +289,9 @@ async def test_no_media_session_falls_back_to_skip_keys(hass, calls):
         play._LAST_SEEK.clear(); keys.clear(); await play.control(hass, tv, "skip", 10)
         assert keys == ["fast_forward", "rewind", "rewind"], "+10 with skips of 30 / 10"
         play._LAST_SEEK.clear(); keys.clear(); await play.control(hass, tv, "seek", 720)          # 600 → 720: 4 × 30 s
-        assert keys == ["fast_forward"] * 4
+        assert keys[:4] == ["fast_forward"] * 4, "the first round (the fake doesn't move: a second round, then it gives up)"
         play._LAST_SEEK.clear(); keys.clear(); await play.control(hass, {**tv, "skip_back": 30}, "seek", 300)   # back 300 s at 30 s a press
-        assert keys == ["rewind"] * 10
+        assert keys[:10] == ["rewind"] * 10
     adb = []
 
     async def adb_cmd(call):
@@ -300,7 +301,8 @@ async def test_no_media_session_falls_back_to_skip_keys(hass, calls):
     keys.clear(); play._LAST_SEEK.clear()
     with patch("asyncio.sleep"):
         await play.control(hass, {**tv, "adb": "media_player.adb"}, "seek", 720)
-    assert keys == [] and adb == ["input keyevent " + " ".join(["KEYCODE_MEDIA_FAST_FORWARD"] * 4)], "with ADB: one command"
+    ff = "KEYCODE_MEDIA_FAST_FORWARD"
+    assert keys == [] and adb[:2] == ["input keyevent " + " ".join([ff] * 3), "input keyevent " + ff], "with ADB: groups of 3"
 
 
 def test_skip_plan():
@@ -395,7 +397,8 @@ async def test_no_response_retries_over_adb(hass):
             assert adb == ["input keyevent " + " ".join(keys)], f"skip {delta:+} ignored → ADB presses"
         adb.clear(); play._LAST_SEEK.clear(); set_plex("paused", 600)
         await play.control(hass, tv, "seek", 720)
-        assert adb == ["input keyevent " + " ".join(["KEYCODE_MEDIA_FAST_FORWARD"] * 4)], "seek ignored → ADB presses"
+        ff = "KEYCODE_MEDIA_FAST_FORWARD"
+        assert adb[:2] == ["input keyevent " + " ".join([ff] * 3), "input keyevent " + ff], "seek ignored → ADB presses, in groups"
         assert play.keys_first(hass, tv), "learned: PiPup's commands don't take here"
         hass.data.pop(play._KEYS_KEY, None)   # a TV where PiPup works (the TCLs)
         respond["on"] = True
@@ -618,7 +621,8 @@ async def test_seek_presses_in_one_adb_batch_jumps_on_the_remote(hass):
         await play.control(hass, tv, "seek", 300)
     await hass.async_block_till_done()
     assert sent[0] == ("remote", ["MEDIA_FAST_FORWARD"]), "a jump: the Remote"
-    assert sent[1][0] == "adb" and sent[1][1].count("KEYCODE_MEDIA_REWIND") >= 30, "a seek: every press in one ADB command"
+    seek = [c for w, c in sent[1:] if w == "adb"]
+    assert seek and all(c.count("KEYCODE_MEDIA_REWIND") <= 3 for c in seek) and sum(c.count("KEYCODE_MEDIA_REWIND") for c in seek) >= 30, "a seek: ADB, groups of 3"
 
 
 async def test_command_mapping_overrides(hass):
@@ -836,3 +840,82 @@ async def test_after_the_room_comes_on_pipup_is_waited_for(hass, calls):
             patch("custom_components.plex_center.play.asyncio.sleep", nap):
         assert await play.start(hass, tv, MOVIE, "restart") == "pipup"
     assert calls[-1][1] == "launch_app" and calls[-1][2]["click"] == "action-button-watchFromStart"
+
+
+
+class _TV:
+    """Plays at `pos`; Fast forward +30, Rewind −15 (a TCL); `lose`: the first N presses are dropped."""
+
+    def __init__(self, pos, lose=0, dead=False):
+        self.pos, self.lose, self.dead, self.sent = float(pos), lose, dead, []
+
+    async def adb(self, call):
+        for k in call.data["command"].split()[2:]:
+            self.sent.append(k)
+            if self.dead:
+                continue
+            if self.lose:
+                self.lose -= 1
+                continue
+            self.pos += 30 if k.endswith("FAST_FORWARD") else -15
+
+
+async def _seek_kit(hass, tv_fake, **tvset):
+    from custom_components.plex_center import eventlog
+    hass.services.async_register("androidtv", "adb_command", tv_fake.adb)
+    hass.states.async_set("media_player.adb", "idle")
+    hass.states.async_set("media_player.plex", "paused", {"media_position": tv_fake.pos, "media_content_id": "42"})
+    tv = {"name": "LR", "id": "lr", "adb": "media_player.adb", "plex_client": "media_player.plex", "skip_back": 15, **tvset}
+
+    async def where(h, t, since=0.0):
+        return tv_fake.pos, "server"
+    return tv, where, eventlog
+
+
+async def test_checked_seek_lands_and_logs_each_round(hass, calls):
+    fake = _TV(1500)
+    tv, where, eventlog = await _seek_kit(hass, fake)
+    with patch.object(play, "_where", where), patch("custom_components.plex_center.play.asyncio.sleep", AsyncMock()):
+        got = await play.seek_checked(hass, tv, 300)
+    assert got == 300 and fake.sent == ["KEYCODE_MEDIA_REWIND"] * 80, fake.sent
+    e = eventlog.entries(hass)[-1]
+    assert e["action"] == "Seek" and e["level"] == "action" and "to 5:00 from 25:00 (server) with ADB, groups of 3" in e["message"], e
+    assert "round 1: 80 × Rewind (27 groups) → 5:00" in e["message"] and "landed: at 5:00 (+0 s)" in e["message"], e["message"]
+
+
+async def test_checked_seek_corrects_dropped_presses(hass, calls):
+    fake = _TV(600, lose=2)
+    tv, where, eventlog = await _seek_kit(hass, fake)
+    with patch.object(play, "_where", where), patch("custom_components.plex_center.play.asyncio.sleep", AsyncMock()):
+        got = await play.seek_checked(hass, tv, 900)
+    assert got == 900, got
+    m = eventlog.entries(hass)[-1]["message"]
+    assert "round 1: 10 × Fast forward (4 groups) → 14:00" in m and "round 2: 2 × Fast forward (1 group) → 15:00" in m and "landed" in m, m
+
+
+async def test_checked_seek_gives_up_when_nothing_moves(hass, calls):
+    fake = _TV(600, dead=True)
+    tv, where, eventlog = await _seek_kit(hass, fake)
+    with patch.object(play, "_where", where), patch("custom_components.plex_center.play.asyncio.sleep", AsyncMock()):
+        await play.seek_checked(hass, tv, 900)
+    e = eventlog.entries(hass)[-1]
+    assert "gave up: two rounds didn't move it" in e["message"] and e["level"] == "error" and len(fake.sent) == 20, (e, len(fake.sent))
+
+
+async def test_a_newer_seek_cancels_the_running_one(hass, calls):
+    fake = _TV(1500)
+    tv, where, eventlog = await _seek_kit(hass, fake, seek_group=3)
+    real = asyncio.sleep
+    started = asyncio.Event()
+
+    async def nap(s):
+        started.set()
+        await real(0.01)
+    with patch.object(play, "_where", where), patch("custom_components.plex_center.play.asyncio.sleep", nap):
+        first = hass.async_create_task(play.seek_checked(hass, tv, 300))
+        await started.wait()
+        second = hass.async_create_task(play.seek_checked(hass, tv, 1200))
+        await first
+        await second
+    msgs = [e["message"] for e in eventlog.entries(hass) if e["action"] == "Seek"]
+    assert any("cancelled by a newer seek" in m for m in msgs) and fake.pos == 1200, (msgs, fake.pos)

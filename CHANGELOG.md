@@ -1,5 +1,18 @@
 # Changelog
 
+## v2026.12.04.199
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Seeking with Fast forward / Rewind presses is checked.** Before, every press went at once (one ADB command) and nothing looked at where playback landed; the next seek then planned from a guess (that every press landed). On the Living Room TCL that bounced: a seek to 5:00 landed at 1:47 and at 6:00, and repeated seeks went the wrong way. Now a seek:
+  - plans from where playback really is: the Plex server's session (viewOffset), else a Plex player report made after the last press, never a guess;
+  - sends the presses in small groups, 1 s apart, so the Plex app commits each scrub (**Presses per group**, per TV under Playback Command Options, default 3);
+  - waits until the new position has moved and settled, then plans the rest from there, up to 4 rounds, until it's within a press;
+  - gives up after two rounds that didn't move it, and a newer seek (the seek bar dragged again) cancels one still running;
+  - is one Actions entry in Plex Center's log: from where, to where, the route, each round's presses and where it landed, the result, how far off and how long it took.
+- The seek bar holds the target up to 60 s (was 30) while a checked seek runs.
+- Plex Center's log keeps the last **500** entries (was 100).
+
 ## v2026.12.03.198
 
 - The log's fourth category is named **Info** (workarounds and the Demos timing notes), as intended: Errors, Actions, Markers, Info.

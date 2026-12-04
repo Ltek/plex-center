@@ -55,7 +55,7 @@ EDIT_ENTITY = {TV_PIPUP: ("media_player",), TV_ADB: ("media_player",), TV_REMOTE
                TV_CREDITS: ("scene", "script")}
 EDIT_TEXT = (TV_NAME, TV_USER, TV_POWER_ON, TV_POWER_OFF, TV_READY, TV_BUSY, TV_FAIL)
 EDIT_NUM = {TV_SKIP_FWD: (5, 600, 30), TV_SKIP_BACK: (5, 600, 10), TV_READY_S: (10, 900, 120),
-            "credits_offset": (-300, 300, 0), "next_after_s": (1, 120, 10), "intro_offset": (-30, 60, 0)}
+            "credits_offset": (-300, 300, 0), "seek_group": (1, 40, 3), "next_after_s": (1, 120, 10), "intro_offset": (-30, 60, 0)}
 EDIT_BOOL = (TV_ROOM_OFF, "skip_intro")
 EDIT_CHOICE = {"at_credits": ("pause", "next"), "marker_popup": ("all", "tv", "admin")}   # empty: the default (nothing / off)
 EDITABLE = (*EDIT_ENTITY, *EDIT_TEXT, *EDIT_NUM, *EDIT_BOOL, *EDIT_CHOICE, TV_ROUTE, TV_AV, "av_play", "cmd_map")

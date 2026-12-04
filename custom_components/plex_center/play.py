@@ -472,19 +472,12 @@ def position(hass: HomeAssistant, tv: dict[str, Any]) -> float | None:
     """Where playback is now (seconds): from the TV's Plex player, else PiPup / ADB, moved on while playing."""
     from datetime import datetime  # noqa: PLC0415
 
-    last = _LAST_SEEK.get(_tv_key(tv))
     for ent in (tv.get(TV_PLEX), tv.get(TV_PIPUP), tv.get(TV_ADB)):
         st = ent and hass.states.get(ent)
         pos = st and st.attributes.get("media_position")
         if st and pos is not None and st.state in ("playing", "paused", "buffering"):
             pos = float(pos)
             at = st.attributes.get("media_position_updated_at")
-            try:
-                at_ts = (at if isinstance(at, datetime) else datetime.fromisoformat(str(at))).timestamp() if at else 0.0
-            except (TypeError, ValueError):
-                at_ts = 0.0
-            if last and time.time() - last[1] < 60 and at_ts < last[1]:   # the TV hasn't reported since our last seek
-                return last[0] + (time.time() - last[1] if st.state == "playing" else 0.0)
             if st.state == "playing" and at:
                 try:
                     when = at if isinstance(at, datetime) else datetime.fromisoformat(str(at))
@@ -513,7 +506,7 @@ def skip_plan(delta: float, fwd: float, back: float, cap: int = 180) -> tuple[in
 
 
 _SEEK_LOCKS: dict[str, asyncio.Lock] = {}
-_LAST_SEEK: dict[str, tuple[float, float]] = {}   # tv → (where it was sent, when: time.time())
+_LAST_SEEK: dict[str, tuple[float, float]] = {}   # no longer used: a seek reads where playback really is (seek_checked)
 
 
 def _remote_entity(hass: HomeAssistant, tv: dict[str, Any]) -> str | None:
@@ -670,7 +663,10 @@ async def _forced(hass: HomeAssistant, tv: dict[str, Any], via: str, action: str
                 await _svc(hass, "androidtv", "adb_command", {"command": "input keyevent KEYCODE_" + REMOTE_KEYS[k]}, tv[TV_ADB])
             else:
                 await _svc(hass, "remote", "send_command", {"command": REMOTE_KEYS[k]}, _remote_entity(hass, tv))
-        await _skip_keys(hass, tv, press, move, pos)
+        if action == "seek":
+            await seek_checked(hass, tv, max(0.0, float(value or 0)), press)
+        else:
+            await _skip_keys(hass, tv, press, move, pos)
         return
     if via == "remote":
         rem = _remote_entity(hass, tv)
@@ -755,8 +751,154 @@ async def _skip_keys(hass: HomeAssistant, tv: dict[str, Any], key, delta: float,
                 await key(k)
                 if i < len(presses) - 1:
                     await asyncio.sleep(0.12)
-        if start is not None:
-            _LAST_SEEK[_tv_key(tv)] = (max(0.0, start + a * fwd - b * back), time.time())
+
+
+# ---------------------------------------------------------------- a checked seek
+SEEK_ROUNDS = 4          # at most this many plans, each from where playback really is
+SEEK_GROUP = 3           # presses sent together (Plex gathers quick presses into one scrub)
+SEEK_GAP_S = 1.0         # between groups, so Plex commits each scrub
+SEEK_POLLS = 8           # after a round: up to this many reads, 1 s apart, for the new position
+_SEEK_GEN: dict[str, int] = {}
+
+
+def _markers_of(hass: HomeAssistant, tv: dict[str, Any]) -> Any:
+    from .const import DOMAIN  # noqa: PLC0415
+    for e in hass.config_entries.async_entries(DOMAIN):
+        rd = getattr(e, "runtime_data", None)
+        if rd is not None and any(t.get("id") == tv.get("id") for t in (getattr(rd, "tvs", None) or [])):
+            return getattr(rd, "markers", None)
+    return None
+
+
+def _reported_at(hass: HomeAssistant, tv: dict[str, Any]) -> float:
+    """When the Plex player last reported its position (time.time()), 0 if never."""
+    from datetime import datetime  # noqa: PLC0415
+    st = tv.get(TV_PLEX) and hass.states.get(tv[TV_PLEX])
+    at = st.attributes.get("media_position_updated_at") if st else None
+    try:
+        return (at if isinstance(at, datetime) else datetime.fromisoformat(str(at))).timestamp() if at else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+async def _where(hass: HomeAssistant, tv: dict[str, Any], since: float = 0.0) -> tuple[float | None, str]:
+    """Where playback is: the server's session (viewOffset), else the Plex player's, but only a report made after
+    `since` (time.time()): an older one may be from before the presses."""
+    st = tv.get(TV_PLEX) and hass.states.get(tv[TV_PLEX])
+    key = str((st.attributes.get("media_content_id") if st else "") or "")
+    mk = _markers_of(hass, tv)
+    if mk is not None and key.isdigit():
+        got = await mk.server_position(tv, key)
+        if got:
+            return float(got["pos"]), "server"
+    if since and _reported_at(hass, tv) < since:
+        return None, "player (not reported since)"
+    return position(hass, tv), "player"
+
+
+def _clock(s: float | None) -> str:
+    if s is None:
+        return "?"
+    s = max(0, int(round(s)))
+    h, m = divmod(s // 60, 60)
+    return f"{h}:{m:02d}:{s % 60:02d}" if h else f"{m}:{s % 60:02d}"
+
+
+async def seek_checked(hass: HomeAssistant, tv: dict[str, Any], target: float, key=None, steps_log: list | None = None) -> float | None:
+    """Seek to `target` s with Fast forward / Rewind presses, checked: plan from where playback really is (the
+    server's session), send the presses in small groups 1 s apart, wait until the new position has settled, plan the
+    rest from there; stop within a press of it, after SEEK_ROUNDS rounds, or after two rounds that didn't move it. A
+    newer seek on the TV cancels this one. One Actions entry in Plex Center's log with every round. Returns where it
+    landed."""
+    from .eventlog import action  # noqa: PLC0415
+    k = _tv_key(tv)
+    gen = _SEEK_GEN[k] = _SEEK_GEN.get(k, 0) + 1
+    fwd, back = float(tv.get(TV_SKIP_FWD) or 30), float(tv.get(TV_SKIP_BACK) or 10)
+    group = max(1, int(tv.get("seek_group") or SEEK_GROUP))
+    t0, rounds, still, how = time.time(), [], 0, ""
+    async with _SEEK_LOCKS.setdefault(k, asyncio.Lock()):
+        if _SEEK_GEN.get(k) != gen:
+            return None   # a newer seek came while this one waited
+        pos, src = await _where(hass, tv)
+        if pos is None:
+            raise HomeAssistantError(f"{_name(tv)}: can't seek, the Plex app isn't saying where it is")
+        start, result = pos, None
+        adb, rem = tv.get(TV_ADB), _remote_entity(hass, tv)
+        adb_ok = _has(hass, adb) and hass.states.get(adb).state not in ("off", "unavailable")
+        via = mapped(tv, "seek")
+        use_rem = rem and (via == "remote" or (via != "adb" and not adb_ok))
+
+        async def send(presses: list[str]) -> None:
+            if use_rem:
+                await _svc(hass, "remote", "send_command", {"command": [REMOTE_KEYS[x] for x in presses], "delay_secs": 0.3}, rem)
+            elif adb_ok:
+                codes = " ".join({"fast_forward": "KEYCODE_MEDIA_FAST_FORWARD", "rewind": "KEYCODE_MEDIA_REWIND"}[x] for x in presses)
+                await _svc(hass, "androidtv", "adb_command", {"command": "input keyevent " + codes}, adb)
+            elif key is not None:
+                for i, x in enumerate(presses):
+                    await key(x)
+                    if i < len(presses) - 1:
+                        await asyncio.sleep(0.12)
+            else:
+                raise HomeAssistantError(f"{_name(tv)}: no way to press Fast forward / Rewind (the Android TV Remote or ADB)")
+        how = "the Android TV Remote" if use_rem else "ADB" if adb_ok else "PiPup keys"
+        for r in range(SEEK_ROUNDS):
+            a, b = skip_plan(target - pos, fwd, back)
+            if not a and not b:
+                result = "landed"
+                break
+            presses = ["fast_forward"] * a + ["rewind"] * b
+            playing = any(v[0] == "playing" for v in _snap(hass, tv).values())
+            t_press = time.time()
+            for i in range(0, len(presses), group):
+                if _SEEK_GEN.get(k) != gen:
+                    rounds.append(f"round {r + 1}: cancelled by a newer seek")
+                    result = "cancelled"
+                    break
+                await send(presses[i:i + group])
+                if i + group < len(presses):
+                    await asyncio.sleep(SEEK_GAP_S)
+            if result == "cancelled":
+                break
+            # the new position: moved from where it would be unmoved, and two reads that agree
+            last, new, nsrc, settled = None, None, src, False
+            for _ in range(SEEK_POLLS):
+                await asyncio.sleep(1)
+                got, nsrc = await _where(hass, tv, t_press)
+                if got is None:
+                    continue
+                new = got
+                unmoved = pos + ((time.time() - t_press) if playing else 0.0)
+                if abs(got - unmoved) < min(fwd, back) / 2:
+                    last = None   # not moved (yet)
+                    continue
+                if last is not None and abs(got - last[0] - ((time.time() - last[1]) if playing else 0.0)) < 2.5:
+                    settled = True
+                    break
+                last = (got, time.time())
+            what = " + ".join(x for x in (f"{a} × Fast forward" if a else "", f"{b} × Rewind" if b else "") if x)
+            ngroups = (len(presses) + group - 1) // group
+            rounds.append(f"round {r + 1}: {what} ({ngroups} group{'s' if ngroups > 1 else ''}) → "
+                          f"{_clock(new)}{'' if settled else ' (not settled)'} ({nsrc})")
+            if new is None:
+                result = "no position after the presses"
+                break
+            moved = abs(new - (pos + ((time.time() - t_press) if playing else 0.0))) >= min(fwd, back) / 2
+            still = 0 if moved else still + 1
+            pos = new
+            if still >= 2:
+                result = "gave up: two rounds didn't move it (are the keys reaching Plex?)"
+                break
+        else:
+            a, b = skip_plan(target - pos, fwd, back)
+            result = "landed" if not a and not b else f"stopped after {SEEK_ROUNDS} rounds"
+    err = pos - target
+    detail = (f"to {_clock(target)} from {_clock(start)} ({src}) with {how}, groups of {group} · " + " · ".join(rounds)
+              + f" · {result}: at {_clock(pos)} ({err:+.0f} s) in {time.time() - t0:.0f} s")
+    if steps_log is not None:
+        steps_log.append(detail)
+    action(hass, tv, "Seek", detail, ok=result in ("landed", "cancelled") or abs(err) <= max(fwd, back))
+    return pos
 
 
 VOLUME_ACTIONS = {"volume_up", "volume_down", "volume_set", "mute", "power_on", "power_off"}
@@ -966,7 +1108,9 @@ async def control(hass: HomeAssistant, tv: dict[str, Any], action: str, value: f
             now0 = pos0 + ((time.time() - read0) if state0 == "playing" else 0.0)
             move = delta if delta is not None else target - now0
             _retrying(hass, tv, what, MOVE_S, "the Plex player showed no change: pressed with the media keys")
-            if move:
+            if target is not None:
+                await seek_checked(hass, tv, target, adb_key)
+            elif move:
                 await _skip_keys(hass, tv, adb_key, move, now0)
             return
         if fresh is None:
@@ -1076,10 +1220,7 @@ async def control(hass: HomeAssistant, tv: dict[str, Any], action: str, value: f
                 from .eventlog import record  # noqa: PLC0415
                 learn_keys_first(hass, tv, "seek")
                 record(hass, tv, "seek (PiPup)", err, handled="seeked with Fast forward / Rewind presses")
-        pos = position(hass, tv)
-        if pos is None:
-            raise HomeAssistantError(f"{_name(tv)}: can't seek, the Plex app isn't saying where it is")
-        await _skip_keys(hass, tv, fast_key if keys_only else key, target - pos, pos)
+        await seek_checked(hass, tv, target, fast_key if keys_only else key)
     elif action == "skip":
         if pip and not keys_only:
             try:
