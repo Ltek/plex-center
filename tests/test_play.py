@@ -919,3 +919,17 @@ async def test_a_newer_seek_cancels_the_running_one(hass, calls):
         await second
     msgs = [e["message"] for e in eventlog.entries(hass) if e["action"] == "Seek"]
     assert any("cancelled by a newer seek" in m for m in msgs) and fake.pos == 1200, (msgs, fake.pos)
+
+
+async def test_control_returns_the_checked_seek(hass, calls):
+    from types import SimpleNamespace as NS
+    from custom_components.plex_center import services
+    fake = _TV(600)
+    tv, where, _el = await _seek_kit(hass, fake)
+    with patch.object(play, "_where", where), patch("custom_components.plex_center.play.asyncio.sleep", AsyncMock()), \
+            patch.object(services, "find_tv", lambda h, name: (NS(), tv)), patch.object(play, "route_for", lambda h, t: "adb"):
+        services.async_register(hass)
+        r = await hass.services.async_call("plex_center", "control", {"tv": "LR", "action": "seek", "value": 900},
+                                           blocking=True, return_response=True)
+    assert r["checked"] and r["landed"] == 900 and r["error_s"] == 0 and r["result"] == "landed" and r["via"] == "ADB", r
+    assert r["rounds"][0].startswith("round 1: 10 × Fast forward"), r

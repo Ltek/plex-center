@@ -214,6 +214,28 @@ Import (paste or open a file → preview → apply).
 **Open questions for the user:** keep integration parts in the same file or a separate one; whether Share files
 should include Demos labels; how many automatic backups to keep.
 
+### Planned (2026-12-04, ideas from Eugen417/ha_plex_smart)
+- [ ] **Move to through Resume, not a seek.** Read the position from the server's session, stop the title on the old
+  TV, set the saved position 5 s earlier on the server (like Start over's `from_start`, which sets 0), then Play with
+  Resume on the new TV: Plex opens it there itself, no key presses. Option: turn the old room off. A seek only as a
+  fallback for a TV with no Resume button.
+- [ ] **Protect the saved position.** Keep each title's last confirmed position; a few seconds of accidental play from
+  0:00 (a start that didn't seek, then stopped) must not replace it.
+
+### Maybe
+- [ ] **Voice through Assist**: LLM tools (play a title on a TV, resume, control, move) over `plex_center.play` /
+  `control`, plus a parser for plain commands ("pause", "seek to 30 minutes") that needs no AI. (Next #6 is the
+  smaller custom-sentences version.)
+- [ ] **More like this** on the details page, from Plex's `/library/metadata/{id}/similar`.
+
+### Findings: Harmony on the Theater (test 2026-12-04)
+- Fast forward / Rewind presses are exact (+30 s / −10 s), the same as over the Android TV Remote or ADB.
+- Held keys jump far by amounts that don't repeat (Rewind held 1 s: −426 s and −505 s; D-pad Right held 8 s: +577 s)
+  and often leave Plex paused in scrub mode. At most a rough first jump for the checked seek to correct.
+- Pause is a toggle (a second Pause plays it again): never send Pause / Play without checking the state.
+- Back leaves the player. D-pad scrub + Select takes 3.5–11.5 s a call.
+- So: no Harmony seek route. Harmony only for the activity and power.
+
 ### Later
 - [ ] **Calendar** (upcoming movies and episodes, a day at a time), source: Prismarr. User's idea, 2026-11-14.
 - [ ] Optional Tautulli Active Streams rows (popular this week, recently watched by user), only if installed.

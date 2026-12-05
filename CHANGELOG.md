@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.05.200
+
+Needs a Home Assistant restart (the integration changed).
+
+- **`plex_center.control` returns a seek's result** (optional response: `response_variable` in a script). For a checked seek (Fast forward / Rewind presses): `target`, `start`, `landed`, `error_s`, `result` (landed, stopped after 4 rounds, gave up, cancelled), `rounds` (each round's presses and where it landed), `via`, `group` and `took_s`. For a seek sent another way: `checked: false` and where the TV says it is. A script no longer has to wait for the Plex player to report, which on the SHIELD often takes more than 15 s.
+- Tip: a TV whose Plex app takes every press (the SHIELD) seeks much quicker with a larger **Presses per group** (about 20); the default 3 is for the TCLs.
+- Roadmap: Move to through Resume and protecting the saved position (planned); voice through Assist and More like this (maybe); the Harmony findings.
+
 ## v2026.12.04.199
 
 Needs a Home Assistant restart (the integration changed).

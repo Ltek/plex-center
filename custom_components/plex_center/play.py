@@ -759,6 +759,7 @@ SEEK_GROUP = 3           # presses sent together (Plex gathers quick presses int
 SEEK_GAP_S = 1.0         # between groups, so Plex commits each scrub
 SEEK_POLLS = 8           # after a round: up to this many reads, 1 s apart, for the new position
 _SEEK_GEN: dict[str, int] = {}
+SEEK_RESULT: dict[str, dict[str, Any]] = {}   # tv → the last checked seek's result (plex_center.control returns it)
 
 
 def _markers_of(hass: HomeAssistant, tv: dict[str, Any]) -> Any:
@@ -897,6 +898,8 @@ async def seek_checked(hass: HomeAssistant, tv: dict[str, Any], target: float, k
               + f" · {result}: at {_clock(pos)} ({err:+.0f} s) in {time.time() - t0:.0f} s")
     if steps_log is not None:
         steps_log.append(detail)
+    SEEK_RESULT[k] = {"checked": True, "target": round(target), "start": round(start), "landed": round(pos), "error_s": round(err),
+                      "result": result, "rounds": rounds, "via": how, "group": group, "took_s": round(time.time() - t0, 1), "at": time.time()}
     action(hass, tv, "Seek", detail, ok=result in ("landed", "cancelled") or abs(err) <= max(fwd, back))
     return pos
 

@@ -119,9 +119,9 @@ async def _resume_at(hass: HomeAssistant, entry, tv: dict[str, Any], item: dict[
 
 def _logged(hass: HomeAssistant, name: str, fn):
     """Run an action; a failure goes to Plex Center's log (and Home Assistant's) with its cause, then on to the caller."""
-    async def run(call: ServiceCall) -> None:
+    async def run(call: ServiceCall):
         try:
-            await fn(call)
+            return await fn(call)
         except Exception as err:
             from .eventlog import record  # noqa: PLC0415
             try:
@@ -157,12 +157,24 @@ def async_register(hass: HomeAssistant) -> None:
         await start(hass, tv, item, "restart" if restart else "play", activity=call.data.get("activity"),
                     start_room=call.data["start_room"], from_start=from_start if restart and item.get("offset") else None)
 
-    async def ctl(call: ServiceCall) -> None:
+    async def ctl(call: ServiceCall) -> ServiceResponse:
+        import time  # noqa: PLC0415
+        from . import play as _play  # noqa: PLC0415
         _entry, tv = find_tv(hass, call.data["tv"])
+        t0 = time.time()
         await control(hass, tv, call.data["action"], call.data.get("value"))
+        if call.data["action"] == "seek":
+            # what a script can log: a checked seek's rounds and where it landed, else where the TV says it is
+            got = _play.SEEK_RESULT.get(_play._tv_key(tv))
+            if got and got["at"] >= t0:
+                return {k: v for k, v in got.items() if k != "at"}
+            pos = _play.position(hass, tv)
+            return {"checked": False, "target": round(float(call.data.get("value") or 0)), "landed": None if pos is None else round(pos),
+                    "took_s": round(time.time() - t0, 1), "result": "sent (not by key presses)"}
         if call.data["action"] in ("power_on", "power_off"):   # the important ones; keys and seeks would flood the log
             from .eventlog import action  # noqa: PLC0415
             action(hass, tv, "TV power on" if call.data["action"] == "power_on" else "TV power off", "sent")
+        return None
 
     async def mark(call: ServiceCall) -> None:
         entry, tv = find_tv(hass, call.data["tv"])
@@ -245,7 +257,8 @@ def async_register(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "demo_sequences", demo_sequences, schema=RESUME_SCHEMA, supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, "demo_play", _logged(hass, "demo_play", demo_play), schema=DEMO_PLAY_SCHEMA)
     hass.services.async_register(DOMAIN, "demo_control", _logged(hass, "demo_control", demo_control), schema=DEMO_CONTROL_SCHEMA)
-    hass.services.async_register(DOMAIN, "control", _logged(hass, "control", ctl), schema=CONTROL_SCHEMA)
+    hass.services.async_register(DOMAIN, "control", _logged(hass, "control", ctl), schema=CONTROL_SCHEMA,
+                                 supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "resume", _logged(hass, "resume", resume), schema=RESUME_SCHEMA)
 
     async def search(call: ServiceCall) -> ServiceResponse:
