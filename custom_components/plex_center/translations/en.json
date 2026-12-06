@@ -116,6 +116,13 @@
         "on": {"name": "On", "description": "True to turn the room on, false to turn it off."}
       }
     },
+    "position": {
+      "name": "Position",
+      "description": "Where playback is on a TV (seconds), its state, and where that came from: the Plex server's session, else the Plex player's last report. For scripts (response only).",
+      "fields": {
+        "tv": {"name": "TV", "description": "Name or id of the TV."}
+      }
+    },
     "demo_status": {
       "name": "Demo status",
       "description": "What the demo on a TV is doing: its state, the clip (number, label), when it ends, and the last clip's timing (where it was paused or stopped).",

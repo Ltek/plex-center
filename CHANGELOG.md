@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.12.06.201
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Checked seek fixes** (from the Theater test, where Forward 5 min stopped 9 s short after 4 rounds):
+  - It reads the new position only 2.5 s after the last press, then takes two reads 2 s apart that agree. Before, it read too early (5:22 on the way to 6:52), so the next round overshot.
+  - Each round presses one way only. Plex ignored a group that mixed Fast forward and Rewind.
+  - It counts as landed within one small step (10 s on the Theater, 15 s on the TCL), instead of trying to get closer and spending rounds.
+- **New action `plex_center.position`** (response only): where playback is on a TV, its state, and where that came from (the Plex server's session, else the Plex player). For scripts, which can't otherwise read the server.
+
 ## v2026.12.05.200
 
 Needs a Home Assistant restart (the integration changed).

@@ -184,6 +184,14 @@ demo_control:
         select:
           options: [next, previous, pause, resume, stop]
 
+position:
+  fields:
+    tv:
+      required: true
+      example: Living Room TV
+      selector:
+        text:
+
 demo_status:
   fields:
     tv:

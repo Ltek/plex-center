@@ -757,7 +757,18 @@ async def _skip_keys(hass: HomeAssistant, tv: dict[str, Any], key, delta: float,
 SEEK_ROUNDS = 4          # at most this many plans, each from where playback really is
 SEEK_GROUP = 3           # presses sent together (Plex gathers quick presses into one scrub)
 SEEK_GAP_S = 1.0         # between groups, so Plex commits each scrub
-SEEK_POLLS = 8           # after a round: up to this many reads, 1 s apart, for the new position
+SEEK_POLLS = 6           # after a round: up to this many reads, 2 s apart, for the new position
+SEEK_SETTLE_S = 2.5      # … the first one this long after the last press (Plex applies the last scrub late)
+
+
+def seek_round(delta: float, fwd: float, back: float, cap: int = 180) -> tuple[int, int]:
+    """One round of a checked seek: presses in ONE direction (Plex ignored a group that mixed Fast forward and
+    Rewind), none when it's within one small step already."""
+    if abs(delta) <= min(fwd, back):
+        return 0, 0
+    if delta > 0:
+        return min(cap, max(1, round(delta / fwd))), 0
+    return 0, min(cap, max(1, round(-delta / back)))
 _SEEK_GEN: dict[str, int] = {}
 SEEK_RESULT: dict[str, dict[str, Any]] = {}   # tv → the last checked seek's result (plex_center.control returns it)
 
@@ -844,7 +855,7 @@ async def seek_checked(hass: HomeAssistant, tv: dict[str, Any], target: float, k
                 raise HomeAssistantError(f"{_name(tv)}: no way to press Fast forward / Rewind (the Android TV Remote or ADB)")
         how = "the Android TV Remote" if use_rem else "ADB" if adb_ok else "PiPup keys"
         for r in range(SEEK_ROUNDS):
-            a, b = skip_plan(target - pos, fwd, back)
+            a, b = seek_round(target - pos, fwd, back)
             if not a and not b:
                 result = "landed"
                 break
@@ -863,8 +874,8 @@ async def seek_checked(hass: HomeAssistant, tv: dict[str, Any], target: float, k
                 break
             # the new position: moved from where it would be unmoved, and two reads that agree
             last, new, nsrc, settled = None, None, src, False
-            for _ in range(SEEK_POLLS):
-                await asyncio.sleep(1)
+            for n in range(SEEK_POLLS):
+                await asyncio.sleep(SEEK_SETTLE_S if n == 0 else 2)
                 got, nsrc = await _where(hass, tv, t_press)
                 if got is None:
                     continue
@@ -891,7 +902,7 @@ async def seek_checked(hass: HomeAssistant, tv: dict[str, Any], target: float, k
                 result = "gave up: two rounds didn't move it (are the keys reaching Plex?)"
                 break
         else:
-            a, b = skip_plan(target - pos, fwd, back)
+            a, b = seek_round(target - pos, fwd, back)
             result = "landed" if not a and not b else f"stopped after {SEEK_ROUNDS} rounds"
     err = pos - target
     detail = (f"to {_clock(target)} from {_clock(start)} ({src}) with {how}, groups of {group} · " + " · ".join(rounds)

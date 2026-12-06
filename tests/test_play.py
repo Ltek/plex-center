@@ -933,3 +933,53 @@ async def test_control_returns_the_checked_seek(hass, calls):
                                            blocking=True, return_response=True)
     assert r["checked"] and r["landed"] == 900 and r["error_s"] == 0 and r["result"] == "landed" and r["via"] == "ADB", r
     assert r["rounds"][0].startswith("round 1: 10 × Fast forward"), r
+
+
+def test_seek_round_one_direction_and_landed_within_a_step():
+    assert play.seek_round(9, 30, 10) == (0, 0), "9 s off with 10 s steps: landed"
+    assert play.seek_round(-14, 30, 15) == (0, 0)
+    assert play.seek_round(90, 30, 10) == (3, 0)
+    assert play.seek_round(20, 30, 10) == (1, 0), "never Fast forward + Rewind together: the next round rewinds"
+    assert play.seek_round(-25, 30, 10) == (0, 2) or play.seek_round(-25, 30, 10) == (0, 3)
+    assert play.seek_round(-1200, 30, 15) == (0, 80)
+
+
+async def test_checked_seek_waits_for_late_presses(hass, calls):
+    """Plex applies the last presses late: an early read (5:22 of 6:52) would make the next round overshoot. Only
+    two reads 2 s apart that agree count."""
+    fake = _TV(111)
+    tv, _where0, eventlog = await _seek_kit(hass, fake, skip_back=10)
+    seen = {"n": 0}
+
+    async def where(h, t, since=0.0):
+        fresh = len(fake.sent) != seen["n"]
+        seen["n"] = len(fake.sent)
+        return (fake.pos - 90 if fresh else fake.pos), "server"   # the first read after presses is behind
+    naps = []
+
+    async def nap(s):
+        naps.append(s)
+    with patch.object(play, "_where", where), patch("custom_components.plex_center.play.asyncio.sleep", nap):
+        got = await play.seek_checked(hass, tv, 412)
+    assert abs(got - 412) <= 10 and play.SEEK_RESULT["LR"]["result"] == "landed", play.SEEK_RESULT["LR"]
+    assert naps.count(2.5) == 1, "the first read waits 2.5 s after the last press"
+    m = eventlog.entries(hass)[-1]["message"]
+    assert m.count("round ") == 1 and "(not settled)" not in m, m
+
+
+async def test_position_action_reads_the_server(hass, calls):
+    from types import SimpleNamespace as NS
+    from custom_components.plex_center import services
+    tv = {"name": "LR", "id": "lr", "plex_client": "media_player.plex"}
+    hass.states.async_set("media_player.plex", "playing", {"media_position": 100, "media_content_id": "42"})
+
+    class Mk:
+        async def server_position(self, t, key):
+            return {"pos": 412.34, "state": "playing", "key": key, "at": 0}
+    with patch.object(services, "find_tv", lambda h, name: (NS(), tv)), patch.object(play, "_markers_of", lambda h, t: Mk()):
+        services.async_register(hass)
+        r = await hass.services.async_call("plex_center", "position", {"tv": "LR"}, blocking=True, return_response=True)
+    assert r == {"position": 412.3, "state": "playing", "source": "server"}, r
+    with patch.object(services, "find_tv", lambda h, name: (NS(), tv)), patch.object(play, "_markers_of", lambda h, t: None):
+        r = await hass.services.async_call("plex_center", "position", {"tv": "LR"}, blocking=True, return_response=True)
+    assert r["source"] == "player" and r["state"] == "playing" and r["position"] >= 100, r

@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import HomeAssistantError
 import homeassistant.helpers.config_validation as cv
 
-from .const import DOMAIN, TV_ID, TV_NAME, TV_USER
+from .const import DOMAIN, TV_ID, TV_NAME, TV_PLEX, TV_USER
 from .media import item_dict
 from .media import app_link
 from .play import control, open_app, start, trailer
@@ -245,6 +245,19 @@ def async_register(hass: HomeAssistant) -> None:
     async def demo_status(call: ServiceCall) -> ServiceResponse:
         entry, tv = find_tv(hass, call.data["tv"])
         return entry.runtime_data.demos.status(tv["id"])
+    async def where(call: ServiceCall) -> ServiceResponse:
+        """Where playback is on a TV: the Plex server's session, else the Plex player's last report (for scripts)."""
+        from . import play as _play  # noqa: PLC0415
+        _entry, tv = find_tv(hass, call.data["tv"])
+        st = tv.get(TV_PLEX) and hass.states.get(tv[TV_PLEX])
+        key = str((st.attributes.get("media_content_id") if st else "") or "")
+        mk = _play._markers_of(hass, tv)
+        got = await mk.server_position(tv, key) if mk is not None and key.isdigit() else None
+        if got:
+            return {"position": round(float(got["pos"]), 1), "state": got.get("state"), "source": "server"}
+        pos = _play.position(hass, tv)
+        return {"position": None if pos is None else round(pos, 1), "state": st.state if st else None, "source": "player"}
+    hass.services.async_register(DOMAIN, "position", where, schema=RESUME_SCHEMA, supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, "demo_status", demo_status, schema=RESUME_SCHEMA, supports_response=SupportsResponse.ONLY)
 
     async def demo_sequences(call: ServiceCall) -> ServiceResponse:
