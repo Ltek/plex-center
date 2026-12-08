@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.08.204
+
+Card only: reload the browser / app, no restart.
+
+- **The bottom bar stays on the screen on phones.** It was `position: sticky`, which stops working when anything in the dashboard around the card clips it, so it scrolled away with the page. On a phone it is now fixed to the bottom of the screen, over the card's width, and the card leaves room for it. The editor's preview keeps it in place.
+- **Page menu: "An icon button that expands into the page icons"** (`<screen>_tabs: expand`). One icon shows the current page. Tap it and it opens, in place, into a row of page icons (no list, no names); the other buttons in that row make way. Tap a page, the current one, or anywhere else, and it folds again.
+- **The search field opens where its button is.** With Search in the Footer, the field opens in the bottom bar (above the keyboard) instead of at the top of the card.
+- **Filters button: Icon only** style (`style: icon` on `filterbtn`), with the count of filters on as a badge.
+
 ## v2026.12.08.203
 
 Card only: reload the browser / app, no restart.

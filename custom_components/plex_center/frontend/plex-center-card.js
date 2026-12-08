@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.08.203
+// Version: v2026.12.08.204
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.08.203';
+const BUILD_NUMBER = 'v2026.12.08.204';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -225,7 +225,7 @@ const FILTER_IDS = new Set(['watched', 'genre', 'decade', 'rating', 'length', 's
 const ITEM_STYLES = { watched: [['buttons', 'All | Unwatched buttons'], ['chip', 'A chip with a menu']],
   genre: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']], decade: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']],
   rating: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']], sort: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']],
-  activity: [['both', 'Icon and label'], ['icon', 'Icon only'], ['label', 'Label only']] };
+  activity: [['both', 'Icon and label'], ['icon', 'Icon only'], ['label', 'Label only']], filterbtn: [['chip', 'A chip with the word Filters'], ['icon', 'Icon only']] };
 const DEFAULT_HEADER = [
   { id: 'title', section: 'library', row: 1, align: 'left' }, { id: 'tabs', section: 'library', row: 1, align: 'left' },
   { id: 'search', section: 'library', row: 1, align: 'right' }, { id: 'surprise', section: 'library', row: 1, align: 'right' },
@@ -2192,6 +2192,19 @@ const CARD_CSS = `
 .plc-footer .plc-tabs { margin: 0; flex: 1 1 auto; justify-content: space-around; }
 .plc-footer .plc-tabs .plc-tab { flex: 1 0 auto; }
 .plc.bnav .plc-np.mini { margin-bottom: 0; }
+.plc.bnavfix .plc-footer.sticky { position: fixed; bottom: 0; left: var(--plc-bnav-l, 0px); width: var(--plc-bnav-w, 100%); margin: 0; box-sizing: border-box; }
+.plc.bnavfix { padding-bottom: calc(var(--plc-bnav-h, 64px) + 8px); }
+.plc-footer .plc-sbar { display: flex; gap: 8px; align-items: center; } .plc-footer .plc-sbar .plc-search { flex: 1 1 auto; min-width: 0; }
+.plc-fbtn.plc-icon-btn { position: relative; } .plc-fbtn.plc-icon-btn .plc-fcount { position: absolute; top: -2px; right: -2px; }
+/* the page button that expands into the page icons */
+.plc-footer .plc-hc:has(.plc-tabxbtn) { min-width: auto; }
+.plc-tabx { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-around; gap: 6px; transform-origin: center; animation: plc-tabx-in .18s ease-out; }
+.plc-tabx-i.on { color: var(--plc-a); border-color: var(--plc-a); box-shadow: 0 0 0 1px var(--plc-a) inset; }
+@keyframes plc-tabx-in { from { transform: scaleX(.25); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .plc-tabx { animation: none; } }
+.plc.tabx .plc-hrow:has(.plc-tabx) > div:not(:has(.plc-tabx)) { display: none; }
+.plc.tabx .plc-hrow:has(.plc-tabx) > div:has(.plc-tabx) { flex: 1 1 auto; width: 100% !important; justify-content: center; }
+.plc.tabx .plc-hrow:has(.plc-tabx) > div > :not(.plc-tabx) { display: none; }
 /* header that hides while scrolling down */
 .plc.stickyhdr { overflow: visible; }
 .plc.stickyhdr .plc-top { position: sticky; top: var(--header-height, 0px); z-index: 6; background: var(--card-background-color, var(--ha-card-background, #1c1c1c));
@@ -3084,6 +3097,7 @@ class PlexCenterCard extends HTMLElement {
   }
 
   _layout() {
+    if (this._root?.classList.contains('bnavfix')) this._bnavFit();
     const raw = this._raw || this._c;
     const want = cfg(raw, 'layout');
     const w = this.offsetWidth || this._root?.offsetWidth || 1000;
@@ -3193,6 +3207,12 @@ class PlexCenterCard extends HTMLElement {
     const ordered = tabOrder(this._c, libs, this._calOn());
     const curTab = v.tab === 'home' ? { id: 'home', title: 'Home' } : ordered.find((t) => t.id !== 'home' && on(t)) || { id: 'home', title: 'Home' };
     const tabsHtml = tabsMode === 'bottom' ? ''
+      : tabsMode === 'expand' ? (v.tabx
+        ? `<div class="plc-tabx">${ordered.map((t) => {
+          const id = t.id === 'home' ? 'home' : t.key, cur = t.id === 'home' ? v.tab === 'home' : on(t);
+          return `<button class="plc-icon-btn plc-tabx-i${cur ? ' on' : ''}" ${cur ? 'data-tabx' : `data-tab="${esc(id)}"`} title="${esc(t.title)}"><ha-icon icon="${tabIcon(t, this._c)}"></ha-icon></button>`;
+        }).join('')}</div>`
+        : `<button class="plc-icon-btn plc-tabxbtn" data-tabx title="${esc(curTab.title)} (tap for the other pages)"><ha-icon icon="${tabIcon(curTab, this._c)}"></ha-icon></button>`)
       : tabsMode === 'button' ? `<button class="plc-icon-btn plc-menubtn" data-tabmenu title="${esc(curTab.title)}"><ha-icon icon="${tabIcon(curTab, this._c)}"></ha-icon></button>`
       : tabsMode === 'chip' || tabsMode === 'dropdown' ? `<button class="plc-chip plc-menuchip" data-tabmenu><ha-icon icon="${tabIcon(curTab, this._c)}"></ha-icon><span class="plc-menuchip-n">${esc(curTab.title)}</span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>`
         : this._pageButtons(ordered, on);
@@ -3205,7 +3225,9 @@ class PlexCenterCard extends HTMLElement {
     }
     const activeOf = { watched: v.unwatched, genre: v.genre, decade: v.decade, rating: v.rating, length: v.short, sort: v.sort && v.sort !== 'title' };
     const active = popItems.filter((h) => activeOf[h.id]).length;
-    const filterBtn = `<button class="plc-chip plc-menuchip plc-fbtn" data-fpop title="${active ? `${active} filter${active === 1 ? '' : 's'} on` : 'Filters'}"><ha-icon icon="mdi:filter-variant"></ha-icon><span class="plc-menuchip-n">Filters</span>${
+    const fIcon = headerLayout(this._c, this._c._screen).find((h) => h.id === 'filterbtn')?.style === 'icon';
+    const filterBtn = fIcon ? `<button class="plc-icon-btn plc-fbtn" data-fpop title="${active ? `${active} filter${active === 1 ? '' : 's'} on` : 'Filters'}"><ha-icon icon="mdi:filter-variant"></ha-icon>${
+      active ? `<span class="plc-fcount">${active}</span>` : ''}</button>` : `<button class="plc-chip plc-menuchip plc-fbtn" data-fpop title="${active ? `${active} filter${active === 1 ? '' : 's'} on` : 'Filters'}"><ha-icon icon="mdi:filter-variant"></ha-icon><span class="plc-menuchip-n">Filters</span>${
       active ? `<span class="plc-fcount">${active}</span>` : ''}<ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>`;
     const styleOf = Object.fromEntries(headerLayout(this._c, this._c._screen).map((h) => [h.id, h.style]));
     return {
@@ -3551,14 +3573,16 @@ class PlexCenterCard extends HTMLElement {
     const pieces = this._headerPieces();
     const playerShown = this._panelVisible();
     const hm = cfg(this._c, 'header_mode'), searchIcon = cfg(this._c, 'search_mode') === 'icon';
-    const foot = this._headerHtml('footer', pieces, playerShown);
+    const searchFoot = headerLayout(this._c, this._c._screen).some((h) => h.id === 'search' && h.section === 'footer' && !h.hidden);
+    const searching = searchIcon && (this._v.searchOpen || this._v.query);
+    const foot = searchFoot && searching ? `<div class="plc-hrow plc-sbar">${pieces.search}</div>` : this._headerHtml('footer', pieces, playerShown);
     const lk = layoutKeyFor(this._raw || this._c, this._c._screen), lay = lk.startsWith('lay:') ? this._c.layouts?.[lk.slice(4)] : null;
     this._root.classList.toggle('onerow', lk === 'one_row' || (this._phone && !!lay));
     this._root.classList.toggle('bnav', !!foot && !!cfg(this._c, 'footer_sticky'));
     this._root.classList.toggle('stickyhdr', !!cfg(this._c, 'hide_on_scroll'));
     this._root.classList.toggle('fullmotion', !!cfg(this._c, 'full_motion'));
     const top = this._root.querySelector('.plc-top');
-    top.innerHTML = searchIcon && (this._v.searchOpen || this._v.query)
+    top.innerHTML = searching && !searchFoot
       ? `<div class="plc-hrow plc-sbar">${pieces.search}</div>`
       : this._headerHtml('library', pieces, playerShown);
     const cv = this._conf?.card_version;
@@ -3577,8 +3601,22 @@ class PlexCenterCard extends HTMLElement {
     if (notes.some(Boolean)) top.insertAdjacentHTML('afterbegin', notes.join(''));
     const bn = this._root.querySelector('.plc-bnav-slot');
     if (bn) bn.innerHTML = foot ? `<footer class="plc-footer${cfg(this._c, 'footer_sticky') ? ' sticky' : ''}">${foot}</footer>` : '';
+    this._root.classList.toggle('tabx', !!this._v.tabx);
+    this._bnavFit();
     const ph = this._root.querySelector('.plc-phead');
     if (ph) ph.innerHTML = this._headerHtml('player', pieces, playerShown);
+  }
+
+  /** Phones: the bottom bar is fixed to the bottom of the screen, over the card's width. (Sticky only works where no
+   *  part of the dashboard around the card clips it; fixed always does.) Never in the editor's preview. */
+  _bnavFit() {
+    const r = this._root, f = r?.querySelector('.plc-footer.sticky');
+    const fix = !!f && !!this._phone && !this._inPreview?.();
+    r?.classList.toggle('bnavfix', fix);
+    if (!fix) return;
+    const b = this.getBoundingClientRect?.(), z = Math.max(0.5, Math.min(2, (Number(cfg(this._c, 'scale')) || 100) / 100));   // the card's zoom scales these too
+    if (b && b.width) { r.style.setProperty('--plc-bnav-l', `${Math.round(b.left / z)}px`); r.style.setProperty('--plc-bnav-w', `${Math.round(b.width / z)}px`); }
+    r.style.setProperty('--plc-bnav-h', `${Math.round(f.offsetHeight || 64)}px`);
   }
 
   _panelVisible(np = nowPlaying(this._hass, this._tv())) {
@@ -5478,6 +5516,8 @@ Object.assign(PlexCenterCard.prototype, {
   _onClick(e) {
     const t = (sel) => e.target.closest?.(sel);
     let el;
+    if (t('[data-tabx]')) { this._v.tabx = !this._v.tabx; this._renderTop(); return; }   // the page button: expand / fold
+    if (this._v.tabx && !t('.plc-tabx')) { this._v.tabx = false; this._renderTop(); }      // a tap anywhere else folds it
     if (t('.plc-ask')) {   // the power-on confirmation
       if (t('[data-askyes]')) this._askEnd(true);
       else if ((el = t('[data-askno]')) && (e.target === el || el.tagName === 'BUTTON')) this._askEnd(false);
@@ -5615,8 +5655,8 @@ Object.assign(PlexCenterCard.prototype, {
     if ((el = t('[data-close-sheet]')) && (e.target === el || el.tagName === 'BUTTON')) { this._closeSheet(); return; }
     if ((el = t('[data-tv]'))) { const tv = this._tvs().find((x) => x.id === el.dataset.tv); if (tv) this._setTv(tv); return; }
     if ((el = t('[data-tab]'))) {
-      if (this._v.tab === el.dataset.tab) return;
-      Object.assign(this._v, { tab: el.dataset.tab, detail: null, genre: '', decade: '', rating: '', short: false });
+      if (this._v.tab === el.dataset.tab) { if (this._v.tabx) { this._v.tabx = false; this._renderTop(); } return; }
+      Object.assign(this._v, { tab: el.dataset.tab, detail: null, genre: '', decade: '', rating: '', short: false, tabx: false });
       this._renderTop(); this._renderMain(); this._renderDetail(); this._refresh(); return;
     }
     if ((el = t('[data-viewall]'))) {
@@ -5634,7 +5674,7 @@ Object.assign(PlexCenterCard.prototype, {
     }
     if (t('[data-recentclear]')) { try { localStorage.removeItem(RECENT_KEY); } catch { /* */ } this._root.querySelector('.plc-recent')?.remove(); return; }
     if ((el = t('[data-recent]'))) {
-      const q = el.dataset.recent, input = this._root.querySelector('.plc-top [data-search]');
+      const q = el.dataset.recent, input = this._root.querySelector('[data-search]');
       this._root.querySelector('.plc-recent')?.remove();
       if (input) { input.value = q; input.dispatchEvent(new Event('input', { bubbles: true })); }
       addRecent(q); return;
@@ -5655,7 +5695,7 @@ Object.assign(PlexCenterCard.prototype, {
       main.querySelector('.plc-gridwrap')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       return;
     }
-    if (t('[data-searchopen]')) { this._v.searchOpen = true; this._renderTop(); this._root.querySelector('.plc-top [data-search]')?.focus(); return; }
+    if (t('[data-searchopen]')) { this._v.searchOpen = true; this._renderTop(); this._root.querySelector('[data-search]')?.focus(); return; }
     if (t('[data-searchclose]')) {
       const had = !!this._v.query;
       Object.assign(this._v, { searchOpen: false, query: '' });
@@ -7020,7 +7060,7 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-group">Header</div>
         ${this._select(k('header'), 'Controls layout to use', [['main', 'Standard (edit it in Controls layout)'], ['one_row', 'Compact one row (built in: pages left, buttons right)'],
           ...Object.entries(this._config.layouts || {}).map(([id, l]) => [`lay:${id}`, `★ ${l.name}`])])}
-        ${this._select(k('tabs'), 'Page menu', [['tabs', 'Buttons'], ['chip', 'A chip with the page name that opens a menu'], ['button', 'An icon button that opens a menu']])}
+        ${this._select(k('tabs'), 'Page menu', [['tabs', 'Buttons'], ['chip', 'A chip with the page name that opens a menu'], ['button', 'An icon button that opens a menu'], ['expand', 'An icon button that expands into the page icons']])}
         ${this._select(k('search'), 'Search', [['field', 'A search box'], ['icon', 'An icon that opens a search bar']])}
         ${this._select(k('filters'), 'Library filters', [['layout', 'As placed in the controls layout'], ['popover', 'All in the Filters popup (with a Filters button)']])}
         ${this._check(k('hide'), 'Hide the header while scrolling down (comes back when scrolling up)')}
