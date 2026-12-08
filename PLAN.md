@@ -236,6 +236,13 @@ should include Demos labels; how many automatic backups to keep.
 - Back leaves the player. D-pad scrub + Select takes 3.5–11.5 s a call.
 - So: no Harmony seek route. Harmony only for the activity and power.
 
+### Findings: checked seek on the SHIELD (2026-12-08)
+- Checked seek works on the SHIELD: landed +6 s and +7 s off.
+- Too slow: 32–45 s for a 15 min seek.
+- [ ] Try Presses per group 5–6 on the SHIELD.
+- [ ] For jumps over 5 min: Resume at the position instead of presses (set the saved position on the server, then
+  Play with Resume, as planned for Move to).
+
 ### Later
 - [ ] **Calendar** (upcoming movies and episodes, a day at a time), source: Prismarr. User's idea, 2026-11-14.
 - [ ] Optional Tautulli Active Streams rows (popular this week, recently watched by user), only if installed.
