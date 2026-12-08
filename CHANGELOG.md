@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.08.206
+
+Card only: reload the browser / app, no restart.
+
+- **The bottom bar stays on the screen on your phone's dashboard.** `.204` fixed it to the screen, but something in the dashboard around the card (a transform or containment on one of Home Assistant's wrappers) made "fixed" mean "fixed to that wrapper", so the bar still scrolled with the page. The card now checks: if the bar isn't at the bottom of the screen, it moves the bar onto the page itself, with a copy of the card's styles, and keeps it in step (its buttons, the page drop-down, search, the TV picker all work as before). It hides while one of the card's full-screen pages (details, Now playing, the Remote, a sheet) is open, and goes away with the card.
+
 ## v2026.12.08.205
 
 Card only: reload the browser / app, no restart.

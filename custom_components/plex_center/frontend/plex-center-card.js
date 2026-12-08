@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.08.205
+// Version: v2026.12.08.206
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.08.205';
+const BUILD_NUMBER = 'v2026.12.08.206';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2194,6 +2194,9 @@ const CARD_CSS = `
 .plc.bnav .plc-np.mini { margin-bottom: 0; }
 .plc.bnavfix .plc-footer.sticky { position: fixed; bottom: 0; left: var(--plc-bnav-l, 0px); width: var(--plc-bnav-w, 100%); margin: 0; box-sizing: border-box; }
 .plc.bnavfix { padding-bottom: calc(var(--plc-bnav-h, 64px) + 8px); }
+.plc-portal > .plc { padding: 0 !important; margin: 0; background: none; height: 0; overflow: visible; }
+.plc-portal[hidden] { display: none; }
+.plc-portal .plc-footer.sticky { z-index: 3; }   /* under Home Assistant's own menus and dialogs */
 .plc-footer .plc-sbar { display: flex; gap: 8px; align-items: center; } .plc-footer .plc-sbar .plc-search { flex: 1 1 auto; min-width: 0; }
 .plc-fbtn.plc-icon-btn { position: relative; } .plc-fbtn.plc-icon-btn .plc-fcount { position: absolute; top: -2px; right: -2px; }
 /* the page button that expands into the page icons */
@@ -2805,6 +2808,7 @@ class PlexCenterCard extends HTMLElement {
   connectedCallback() {
     LIVE.add(this);
     if (!this._built && this._hass) this._build();
+    if (this._built && this._wasPortal) { this._wasPortal = false; this._toPortal(); this._renderTop(); }
     this._onPreview ||= () => {
       if (!this._inPreview()) return;
       this._lsig = null; this._pvSig = null; this._bnTimer = {};
@@ -2834,6 +2838,7 @@ class PlexCenterCard extends HTMLElement {
   }
   disconnectedCallback() {
     LIVE.delete(this);
+    if (this._portal) { this._unportal(); this._wasPortal = true; }
     const mk = this._mkPopOn; this._mkPopOn = null;
     mk?.then?.((u) => typeof u === 'function' && u()).catch?.(() => {});
     this._detached = true;
@@ -3623,8 +3628,9 @@ class PlexCenterCard extends HTMLElement {
       cv && cv !== BUILD_NUMBER ? `<div class="plc-note"><ha-icon icon="mdi:update"></ha-icon><span>This device is running an older copy of the card (${esc(BUILD_NUMBER)}; Home Assistant has ${esc(cv)}).</span>
         <button class="plc-btn" data-reload>Reload</button></div>` : ''];
     if (notes.some(Boolean)) top.insertAdjacentHTML('afterbegin', notes.join(''));
-    const bn = this._root.querySelector('.plc-bnav-slot');
-    if (bn) bn.innerHTML = foot ? `<footer class="plc-footer${cfg(this._c, 'footer_sticky') ? ' sticky' : ''}">${foot}</footer>` : '';
+    const html = foot ? `<footer class="plc-footer${cfg(this._c, 'footer_sticky') ? ' sticky' : ''}">${foot}</footer>` : '';
+    const bn = this._root.querySelector('.plc-bnav-slot'), pb = this._portal?.querySelector('.plc-bnav-slot');
+    if (pb && foot) { pb.innerHTML = html; if (bn) bn.innerHTML = ''; } else { if (pb) pb.innerHTML = ''; if (bn) bn.innerHTML = html; }
     this._root.classList.toggle('tabx', !!this._v.tabx);
     this._bnavFit();
     const ph = this._root.querySelector('.plc-phead');
@@ -3634,13 +3640,54 @@ class PlexCenterCard extends HTMLElement {
   /** Phones: the bottom bar is fixed to the bottom of the screen, over the card's width. (Sticky only works where no
    *  part of the dashboard around the card clips it; fixed always does.) Never in the editor's preview. */
   _bnavFit() {
-    const r = this._root, f = r?.querySelector('.plc-footer.sticky');
+    const r = this._root, f = r?.querySelector('.plc-footer.sticky') || this._portal?.querySelector('.plc-footer.sticky');
     const fix = !!f && !!this._phone && !this._inPreview?.();
     r?.classList.toggle('bnavfix', fix);
-    if (!fix) return;
+    if (!fix) { if (this._portal) this._unportal(); return; }
     const b = this.getBoundingClientRect?.(), z = Math.max(0.5, Math.min(2, (Number(cfg(this._c, 'scale')) || 100) / 100));   // the card's zoom scales these too
     if (b && b.width) { r.style.setProperty('--plc-bnav-l', `${Math.round(b.left / z)}px`); r.style.setProperty('--plc-bnav-w', `${Math.round(b.width / z)}px`); }
     r.style.setProperty('--plc-bnav-h', `${Math.round(f.offsetHeight || 64)}px`);
+    if (this._portal) { this._portalSync(); return; }
+    // Home Assistant's sections (container queries) make an element around the card the box that "fixed" is fixed to,
+    // so the bar would scroll with the page: then it moves to the page itself (a "portal" on document.body).
+    const fb = f.getBoundingClientRect?.(), vh = window.innerHeight || 0;
+    if (fb && fb.height > 0 && vh && Math.abs(fb.bottom - vh) > 2) { this._toPortal(); this._renderTop(); }
+  }
+  /** The bottom bar on document.body: its own copy of the card's styles and classes; its clicks go to the card. */
+  _toPortal() {
+    if (this._portal || typeof document === 'undefined') return;
+    const p = document.createElement('div');
+    p.className = 'plc-portal';
+    p.innerHTML = `<style>${CARD_CSS}</style><div class="plc"><div class="plc-bnav-slot"></div></div>`;
+    document.body.appendChild(p);
+    this._portal = p;
+    p.addEventListener('click', (e) => this._onClick(e));
+    p.addEventListener('input', (e) => this._onInput(e));
+    p.addEventListener('change', (e) => this._onChange(e));
+    p.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this._root.querySelector('.plc-menu')) this._closeMenu();
+      if (e.key === 'Enter' && e.target.matches?.('[data-search]')) addRecent(e.target.value);
+    });
+    // our own full-screen pages (details, Now playing, the Remote, sheets) cover the bar as they cover the card
+    this._portalMo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => this._portalSync());
+    if (this._portalMo) for (const sel of ['.plc-detail-slot', '.plc-sheet-slot', '.plc-npfull-slot', '.plc-remote-slot']) {
+      const n = this._root.querySelector(sel); if (n) this._portalMo.observe(n, { childList: true });
+    }
+  }
+  _portalSync() {
+    const p = this._portal, inner = p?.querySelector('.plc');
+    if (!inner) return;
+    inner.className = this._root.className;
+    inner.setAttribute('style', this._root.getAttribute('style') || '');
+    for (const k of ['--plc-bnav-l', '--plc-bnav-w', '--plc-bnav-h']) inner.style.setProperty(k, this._root.style.getPropertyValue(k));
+    const cs = getComputedStyle(this._root);
+    inner.style.fontFamily = cs.fontFamily; inner.style.color = cs.color;
+    const covered = ['.plc-detail-slot .plc-detail', '.plc-sheet-slot > *', '.plc-npfull-slot > *', '.plc-remote-slot > *'].some((q) => this._root.querySelector(q));
+    p.hidden = covered;
+  }
+  _unportal() {
+    this._portalMo?.disconnect(); this._portalMo = null;
+    this._portal?.remove(); this._portal = null;
   }
 
   _panelVisible(np = nowPlaying(this._hass, this._tv())) {
@@ -5699,7 +5746,7 @@ Object.assign(PlexCenterCard.prototype, {
     }
     if (t('[data-recentclear]')) { try { localStorage.removeItem(RECENT_KEY); } catch { /* */ } this._root.querySelector('.plc-recent')?.remove(); return; }
     if ((el = t('[data-recent]'))) {
-      const q = el.dataset.recent, input = this._root.querySelector('[data-search]');
+      const q = el.dataset.recent, input = this._root.querySelector('[data-search]') || this._portal?.querySelector('[data-search]');
       this._root.querySelector('.plc-recent')?.remove();
       if (input) { input.value = q; input.dispatchEvent(new Event('input', { bubbles: true })); }
       addRecent(q); return;
@@ -5720,7 +5767,7 @@ Object.assign(PlexCenterCard.prototype, {
       main.querySelector('.plc-gridwrap')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       return;
     }
-    if (t('[data-searchopen]')) { this._v.searchOpen = true; this._renderTop(); this._root.querySelector('[data-search]')?.focus(); return; }
+    if (t('[data-searchopen]')) { this._v.searchOpen = true; this._renderTop(); (this._root.querySelector('[data-search]') || this._portal?.querySelector('[data-search]'))?.focus(); return; }
     if (t('[data-searchclose]')) {
       const had = !!this._v.query;
       Object.assign(this._v, { searchOpen: false, query: '' });
