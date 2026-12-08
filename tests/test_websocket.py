@@ -100,6 +100,7 @@ async def ws(hass, hass_ws_client):
             await client.send_json({"id": next(n), **msg})
             return await client.receive_json()
         send.users = users
+        send.client, send.hass, send.entry = client, hass, entry
         yield send
 
 
@@ -337,3 +338,17 @@ async def test_command_mapping_ws(ws, hass):
     assert r["success"] and {x["id"]: x["set"] for x in r["result"]["commands"]}["playpause"] == "pipup"
     r = await ws(type="plex_center/tv_update", tv="living_room_tv", changes={"cmd_map": {"home": "plex"}})
     assert not r["success"]
+
+
+async def test_settings_revision_and_push(ws):
+    r0 = (await ws(type="plex_center/config"))["result"]["settings_rev"]
+    sub = await ws(type="plex_center/settings/subscribe")
+    assert sub["success"], sub
+    hass, entry = ws.hass, ws.entry
+    tvs = [{**entry.options["tvs"][0], "skip_back": 15}]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "tvs": tvs})
+    await hass.async_block_till_done()
+    ev = await ws.client.receive_json()
+    assert ev["type"] == "event" and ev["event"]["entry_id"] == entry.entry_id, ev
+    r1 = (await ws(type="plex_center/config"))["result"]["settings_rev"]
+    assert ev["event"]["settings_rev"] == r1 and r1 != r0 and len(r1) == 12

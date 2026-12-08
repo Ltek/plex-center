@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.12.08.202
+
+Needs a Home Assistant restart (the integration changed), then one reload of each open screen. After that, the screens follow changes on their own.
+
+- **Open screens pick up changes when they wake up.** The Android Companion App keeps a page open in the background for days. Its connection drops, events sent meanwhile are lost, and nothing loads again, so an update or a settings change didn't show until the app was closed. Now, each time the page comes back to the screen or reconnects, the card asks Home Assistant again:
+  - newer card code (an update installed): the page reloads once;
+  - the dashboard's config changed (the card edited on another device): the page reloads once;
+  - Plex Center's settings changed (TVs, automations): the card redraws in place, with no reload. It waits while you type in one of its fields.
+- **Settings saved on one screen show on the others at once.** Plex Center tells open cards when its settings are saved (new websocket subscription `plex_center/settings/subscribe`; the card's config now carries a `settings_rev`).
+
 ## v2026.12.06.201
 
 Needs a Home Assistant restart (the integration changed).

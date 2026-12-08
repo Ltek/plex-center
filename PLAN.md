@@ -155,6 +155,8 @@ To decide / check with the user:
 
 ### Next (recommended, in order)
 
+0. [x] **Fresh after waking** (the Companion App): newer card code / dashboard config → reload once; Plex Center settings → redraw in place; pushed when saved on another screen. Done in .202.
+
 1. [ ] **Entity per TV** `media_player.<tv>_plex_center` (now playing with poster / show / episode; controls routed) and
    **`sensor.plex_center_watching`**. Lets the Theater Movie Lighting automation use one entity per room.
 2. [ ] **"New title added" event** (`plex_center_new_title`) for notifications; replaces the Plex Recently Added sensor

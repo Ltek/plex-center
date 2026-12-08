@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.06.201
+// Version: v2026.12.08.202
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.06.201';
+const BUILD_NUMBER = 'v2026.12.08.202';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2530,6 +2530,70 @@ async function cached(hass, key, ttl, fetch, { force = false } = {}) {
 }
 const peek = (key) => CACHE.get(key)?.data;
 
+// ------------------------------------------------------------------ fresh after waking up
+// The Companion App keeps a page alive in the background for days: its connection drops (events sent meanwhile are
+// lost) and nothing loads again. So each time the page comes back (visible again, or reconnected), and when
+// settings are saved on another screen, the card asks again: newer card code → reload once; a changed dashboard
+// config → reload once; changed Plex Center settings (TVs, automations) → the cards redraw in place.
+const LIVE = new Set();   // the Plex Center cards on the page
+const FRESH = { hass: null, conns: new WeakSet(), rev: null, dash: null, dashAsked: false, t: null, busy: false, vis: null };
+function reloadOnce(why) {
+  try { const k = `plc-reloaded:${why}`; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1'); }
+  catch { return false; }
+  setTimeout(() => { try { location.reload(); } catch { /* */ } }, 300);
+  return true;
+}
+const hashStr = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
+function dashPath() { const p = (globalThis.location?.pathname || '').split('/')[1] || ''; return p && p !== 'lovelace' ? p : null; }
+/** A fingerprint of this dashboard's config (null: not a dashboard, or it can't be read). */
+async function dashPrint(hass) {
+  try { const c = await hass.callWS({ type: 'lovelace/config', url_path: dashPath() }); return c ? hashStr(JSON.stringify(c)) : null; }
+  catch { return null; }
+}
+/** A config from the server: the settings changed since the cards drew → redraw them. */
+function freshRev(conf) {
+  const rev = conf?.settings_rev;
+  if (!rev) return;
+  if (FRESH.rev && rev !== FRESH.rev) for (const c of LIVE) c._settingsChanged?.();
+  FRESH.rev = rev;
+}
+function freshCheck(delay = 800) { clearTimeout(FRESH.t); FRESH.t = setTimeout(freshRun, delay); }
+async function freshRun() {
+  const hass = FRESH.hass;
+  if (!hass || FRESH.busy || !LIVE.size) return;
+  FRESH.busy = true;
+  try {
+    const conf = await cached(hass, 'config', 0, () => ws(hass, 'config'), { force: true });
+    if (conf?.card_version && conf.card_version !== BUILD_NUMBER && reloadOnce(conf.card_version)) return;
+    const d = await dashPrint(hass);
+    if (d && FRESH.dash && d !== FRESH.dash && reloadOnce(`dash:${d}`)) return;
+    if (d) FRESH.dash = d;
+    freshRev(conf);
+  } catch { /* offline: the next wake asks again */ } finally { FRESH.busy = false; }
+}
+/** The dashboard's config as it is now is the one this page shows (it loaded it, or applied a change itself). */
+function freshDashNow(delay = 2500) {
+  clearTimeout(FRESH.dt);
+  FRESH.dt = setTimeout(() => { const h = FRESH.hass; if (h) dashPrint(h).then((d) => { if (d) FRESH.dash = d; }); }, delay);
+}
+function freshWatch(hass) {
+  FRESH.hass = hass;
+  const conn = hass?.connection;
+  if (conn && !FRESH.conns.has(conn)) {
+    FRESH.conns.add(conn);
+    conn.addEventListener?.('ready', () => freshCheck());   // reconnected after the app was in the background
+    conn.subscribeMessage?.((ev) => { if (ev?.settings_rev && ev.settings_rev !== FRESH.rev) freshCheck(300); },
+      { type: 'plex_center/settings/subscribe' })?.catch?.(() => {});
+    // a dashboard saved while this page was open and awake: Home Assistant applies it here itself
+    conn.subscribeEvents?.((ev) => { if ((ev?.data?.url_path ?? null) === dashPath()) freshDashNow(); }, 'lovelace_updated')?.catch?.(() => {});
+  }
+  if (!FRESH.vis && typeof document !== 'undefined') {
+    FRESH.vis = () => { if (document.visibilityState === 'visible') freshCheck(); };
+    document.addEventListener('visibilitychange', FRESH.vis);
+  }
+  if (!FRESH.dashAsked) { FRESH.dashAsked = true; freshDashNow(0); }
+}
+
 /** Is the TV itself on? From PiPup / ADB / Android TV Remote, never the Plex player: Plex keeps a paused session
  *  long after the TV is turned off. null = no way to tell (only a Plex player). */
 const stateVals = (text, def) => String(text || def).split(',').map((v) => v.trim()).filter(Boolean);
@@ -2700,6 +2764,7 @@ class PlexCenterCard extends HTMLElement {
 
   _setConfig(config) {
     const prev = this._c;
+    if (prev) freshDashNow();
     this._raw = normalizeConfig(config);
     this._c = effectiveConfig(this._raw, !!this._phone); this._c._cycle = this._v?.cycle;
     if (prev?._fit) this._c._fit = prev._fit;   // until the Home render works it out again
@@ -2712,6 +2777,7 @@ class PlexCenterCard extends HTMLElement {
 
   set hass(h) {
     this._hass = h;
+    freshWatch(h);
     this._mkPopSub();
     if (!this._built) { if (this.isConnected) this._build(); return; }
     for (const card of this._extra) card.hass = h;
@@ -2720,6 +2786,7 @@ class PlexCenterCard extends HTMLElement {
   get hass() { return this._hass; }
 
   connectedCallback() {
+    LIVE.add(this);
     if (!this._built && this._hass) this._build();
     this._onPreview ||= () => {
       if (!this._inPreview()) return;
@@ -2749,6 +2816,7 @@ class PlexCenterCard extends HTMLElement {
     }
   }
   disconnectedCallback() {
+    LIVE.delete(this);
     const mk = this._mkPopOn; this._mkPopOn = null;
     mk?.then?.((u) => typeof u === 'function' && u()).catch?.(() => {});
     this._detached = true;
@@ -2969,12 +3037,21 @@ class PlexCenterCard extends HTMLElement {
     document.addEventListener('scroll', this._onAnyScroll, true);
   }
 
+  /** Plex Center's settings changed (on another screen): draw again with them, not while typing in a field here. */
+  _settingsChanged() {
+    clearTimeout(this._setT);
+    const a = document.activeElement;
+    if (a && this.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { this._setT = setTimeout(() => this._settingsChanged(), 2000); return; }
+    if (this._built) this._renderAll();
+  }
+
   async _refresh(first = false) {
     if (!this._hass) return;
     try {
       const had = !!this._conf;
       await cached(this._hass, 'config', first ? 0 : REFRESH_MS, () => ws(this._hass, 'config'), { force: first && !had });
       this._err = null;
+      freshRev(peek('config'));
       if (!had || first) this._renderAll();
       if (watchOn(this._c, watchPage(this._v.tab)) || headerLayout(this._c, this._c._screen).some((h) => h.id === 'watchchip' && !h.hidden)) {
         const before = JSON.stringify(peek('sessions') || []);
@@ -8984,7 +9061,7 @@ Object.assign(PlexCenterCard.prototype, {
   },
 });
 
-PlexCenterCard._test = { openDemoBuilder, rmaClean, markerSkip, rowShares, homeRows, rowFit, rowMaster, packRows, rmEntityCall, RM_SLOTS, lookDefault, SHOTS, appLogo, fieldLayout, fieldLines, rowVals, boxMask, fanShade, lookFor, LOOK_BASE, layoutItems, layoutKeyFor, flatPageStyle, presetLook, exportPageStyle, importPageStyle, pageLook, pageButtonsHtml, PAGE_PRESETS, PAGE_GROUPS, effectiveConfig, migratePhone, SCREENS, screenOf, secType, upcomingSensors, secStyle, plexAsUmc, headerLayout, DEFAULT_HEADER, normalizeConfig, cardVars, haCardStyle, homeOrder, homeSections, isRealPlayback, livePosition, fmtTime, nowPlaying, deepLinkKey, umcItems, umcLines,
+PlexCenterCard._test = { FRESH, freshRun, freshRev, openDemoBuilder, rmaClean, markerSkip, rowShares, homeRows, rowFit, rowMaster, packRows, rmEntityCall, RM_SLOTS, lookDefault, SHOTS, appLogo, fieldLayout, fieldLines, rowVals, boxMask, fanShade, lookFor, LOOK_BASE, layoutItems, layoutKeyFor, flatPageStyle, presetLook, exportPageStyle, importPageStyle, pageLook, pageButtonsHtml, PAGE_PRESETS, PAGE_GROUPS, effectiveConfig, migratePhone, SCREENS, screenOf, secType, upcomingSensors, secStyle, plexAsUmc, headerLayout, DEFAULT_HEADER, normalizeConfig, cardVars, haCardStyle, homeOrder, homeSections, isRealPlayback, livePosition, fmtTime, nowPlaying, deepLinkKey, umcItems, umcLines,
   formatDate, colorMode, CARD_CSS, CACHE, VIEW };
 
 

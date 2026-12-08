@@ -37,7 +37,7 @@ INTEGRATIONS = ["plex", "pipup", "androidtv", "androidtv_remote", "cast", "tautu
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands and the image view (once)."""
-    for fn in (ws_marker_subscribe, ws_automations, ws_config, ws_items, ws_hubs, ws_item, ws_random, ws_sessions, ws_search, ws_filters, ws_plex_hubs, ws_letters, ws_calendar,
+    for fn in (ws_marker_subscribe, ws_settings_subscribe, ws_automations, ws_config, ws_items, ws_hubs, ws_item, ws_random, ws_sessions, ws_search, ws_filters, ws_plex_hubs, ws_letters, ws_calendar,
                ws_resumes, ws_resume_forget, ws_app_media, ws_log, ws_log_clear, ws_tv_update, ws_sleep, ws_markers, ws_av, ws_av_pending,
                ws_commands, ws_demos, ws_demos_clips, ws_demos_settings, ws_demos_label, ws_demos_collection, ws_demos_subscribe):
         websocket_api.async_register_command(hass, fn)
@@ -443,7 +443,7 @@ async def ws_config(hass: HomeAssistant, connection, msg) -> None:
         pass
     from .arr import arr_available  # noqa: PLC0415
 
-    connection.send_result(msg["id"], {"version": VERSION, "card_version": card_version, "arr": arr_available(hass), "entry_id": entry.entry_id, "server_id": conn.server_id, "tvs": tvs,
+    connection.send_result(msg["id"], {"version": VERSION, "card_version": card_version, "settings_rev": settings_rev(entry), "arr": arr_available(hass), "entry_id": entry.entry_id, "server_id": conn.server_id, "tvs": tvs,
                                        "libraries": libraries, "integrations": sorted(found), "upcoming_sensors": upcoming})
 
 
@@ -779,6 +779,32 @@ def ws_demos_subscribe(hass: HomeAssistant, connection, msg) -> None:
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, dm.SIGNAL, _send)
     connection.send_result(msg["id"])
     _send()
+
+
+SIGNAL_SETTINGS = f"{DOMAIN}_settings_saved"   # dispatcher: (entry_id) after any TV / automation setting is saved
+
+
+def settings_rev(entry) -> str:
+    """A short fingerprint of the integration's saved settings (TVs, their automations, ...): open cards compare it
+    to see a change made on another screen."""
+    import hashlib  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    return hashlib.sha1(json.dumps(dict(entry.options), sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/settings/subscribe"})
+@callback
+def ws_settings_subscribe(hass: HomeAssistant, connection, msg) -> None:
+    """Each time Plex Center's settings are saved (on any screen): {entry_id, settings_rev}."""
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect  # noqa: PLC0415
+
+    @callback
+    def _send(entry_id: str) -> None:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is not None:
+            connection.send_message(websocket_api.event_message(msg["id"], {"entry_id": entry_id, "settings_rev": settings_rev(entry)}))
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_SETTINGS, _send)
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/markers/subscribe"})

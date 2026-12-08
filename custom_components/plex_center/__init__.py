@@ -232,6 +232,10 @@ async def _options_updated(hass: HomeAssistant, entry: PlexCenterConfigEntry) ->
         async_dispatcher_send(hass, INFO_SIGNAL, None)   # TVs added / removed: their Demos entities follow
     if entry.runtime_data.markers:
         entry.runtime_data.markers.track(entry.runtime_data.tvs)
+    from homeassistant.helpers.dispatcher import async_dispatcher_send  # noqa: PLC0415
+
+    from .websocket import SIGNAL_SETTINGS  # noqa: PLC0415
+    async_dispatcher_send(hass, SIGNAL_SETTINGS, entry.entry_id)   # open cards on other screens fetch the settings again
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PlexCenterConfigEntry) -> bool:
