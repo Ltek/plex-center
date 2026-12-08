@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.08.204
+// Version: v2026.12.08.205
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.08.204';
+const BUILD_NUMBER = 'v2026.12.08.205';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2198,6 +2198,10 @@ const CARD_CSS = `
 .plc-fbtn.plc-icon-btn { position: relative; } .plc-fbtn.plc-icon-btn .plc-fcount { position: absolute; top: -2px; right: -2px; }
 /* the page button that expands into the page icons */
 .plc-footer .plc-hc:has(.plc-tabxbtn) { min-width: auto; }
+.plc-pagedrop { padding: 8px; }
+.plc-pagedrop .plc-tabs { flex-direction: column; align-items: stretch; flex-wrap: nowrap; overflow: visible; margin: 0; }
+.plc-pagedrop .plc-tabs .plc-tab { justify-content: flex-start; width: 100%; }
+.plc-footer .plc-tabs.plc-pagesingle { flex: 0 0 auto; } .plc-tabs.plc-pagesingle .plc-tab { flex: 0 0 auto; }
 .plc-tabx { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-around; gap: 6px; transform-origin: center; animation: plc-tabx-in .18s ease-out; }
 .plc-tabx-i.on { color: var(--plc-a); border-color: var(--plc-a); box-shadow: 0 0 0 1px var(--plc-a) inset; }
 @keyframes plc-tabx-in { from { transform: scaleX(.25); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -3207,6 +3211,8 @@ class PlexCenterCard extends HTMLElement {
     const ordered = tabOrder(this._c, libs, this._calOn());
     const curTab = v.tab === 'home' ? { id: 'home', title: 'Home' } : ordered.find((t) => t.id !== 'home' && on(t)) || { id: 'home', title: 'Home' };
     const tabsHtml = tabsMode === 'bottom' ? ''
+      : tabsMode === 'single' ? pageButtonsHtml(this._c, [{ id: curTab.id, title: curTab.title, icon: tabIcon(curTab, this._c), on: true,
+        attr: `data-pagedrop aria-haspopup="menu" title="${esc(curTab.title)}: tap for the other pages"` }]).replace('class="plc-tabs', 'class="plc-tabs plc-pagesingle')
       : tabsMode === 'expand' ? (v.tabx
         ? `<div class="plc-tabx">${ordered.map((t) => {
           const id = t.id === 'home' ? 'home' : t.key, cur = t.id === 'home' ? v.tab === 'home' : on(t);
@@ -3260,7 +3266,11 @@ class PlexCenterCard extends HTMLElement {
     const root = this._root, scale = (Number(cfg(this._c, 'scale')) || 100) / 100;
     root.insertAdjacentHTML('beforeend', `<div class="plc-menu" role="menu"><div class="plc-menu-h">${esc(title)}</div>${rows.map((r) => `<button class="plc-menu-i${r.on ? ' on' : ''}" role="menuitem" ${r.attr}>
       ${r.lead || `<ha-icon icon="${esc(r.icon)}"></ha-icon>`}<span class="plc-menu-t"><b>${esc(r.label)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>${r.on ? '<ha-icon class="tick" icon="mdi:check"></ha-icon>' : ''}${r.dot || ''}</button>`).join('')}</div>`);
-    const m = root.querySelector('.plc-menu'), a = anchor.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    this._placeMenu(root.querySelector('.plc-menu'), anchor, scale);
+  }
+  /** Put an open menu under its button, or above it when the button is low on the screen (the bottom bar). */
+  _placeMenu(m, anchor, scale = (Number(cfg(this._c, 'scale')) || 100) / 100) {
+    const root = this._root, a = anchor.getBoundingClientRect(), rr = root.getBoundingClientRect();
     const maxW = Math.min(320, rr.width / scale - 16);
     Object.assign(m.style, { width: 'max-content', minWidth: `${Math.min(maxW, a.width / scale)}px`, maxWidth: `${maxW}px` });
     const w = Math.min(maxW, m.offsetWidth || maxW);
@@ -3273,6 +3283,20 @@ class PlexCenterCard extends HTMLElement {
     m.querySelector('.plc-menu-i.on, .plc-menu-i')?.focus?.({ preventScroll: true });
   }
   _closeMenu() { this._root?.querySelector('.plc-menu')?.remove(); this._menuAnchor = null; }
+
+  /** Page menu "single": every page as a button in the Page menu style, dropped down from (or up over) the current one. */
+  _pageDrop(anchor) {
+    if (this._menuAnchor && this._root.querySelector('.plc-pagedrop')) { this._closeMenu(); return; }   // tapped again: close
+    this._closeMenu();
+    const v = this._v, libs = this._libraries();
+    const items = tabOrder(this._c, libs, this._calOn()).map((t) => {
+      const id = t.id === 'home' ? 'home' : t.key;
+      return { id, title: t.title, icon: tabIcon(t, this._c), on: t.id === 'home' ? v.tab === 'home' : (v.tab === t.key || v.tab === t.title), attr: `data-tab="${esc(id)}"` };
+    });
+    this._root.insertAdjacentHTML('beforeend', `<div class="plc-menu plc-pagedrop" role="menu">${pageButtonsHtml(this._c, items)}</div>`);
+    this._placeMenu(this._root.querySelector('.plc-pagedrop'), anchor);
+    this._menuAnchor = anchor;
+  }
 
   /** The page menu as buttons, in the Page menu style (Appearance → Page menu). */
   _pageButtons(ordered, on) {
@@ -5576,6 +5600,7 @@ Object.assign(PlexCenterCard.prototype, {
     if (t('[data-reload]')) { try { location.reload(); } catch { /* */ } return; }
     if (this._v.tab === 'calendar' || t('.plc-cq')) { if (this._calClick(t)) return; }
     if ((el = t('[data-tabmenu]'))) { this._tabMenu(el); return; }
+    if ((el = t('[data-pagedrop]'))) { this._pageDrop(el); return; }
     if ((el = t('[data-fmenu]'))) { this._fMenu(el, el.dataset.fmenu); return; }
     if ((el = t('[data-fset]'))) {
       const [k, ...rest] = el.dataset.fset.split(':'), val = rest.join(':');
@@ -5655,7 +5680,7 @@ Object.assign(PlexCenterCard.prototype, {
     if ((el = t('[data-close-sheet]')) && (e.target === el || el.tagName === 'BUTTON')) { this._closeSheet(); return; }
     if ((el = t('[data-tv]'))) { const tv = this._tvs().find((x) => x.id === el.dataset.tv); if (tv) this._setTv(tv); return; }
     if ((el = t('[data-tab]'))) {
-      if (this._v.tab === el.dataset.tab) { if (this._v.tabx) { this._v.tabx = false; this._renderTop(); } return; }
+      if (this._v.tab === el.dataset.tab) { this._closeMenu(); if (this._v.tabx) { this._v.tabx = false; this._renderTop(); } return; }
       Object.assign(this._v, { tab: el.dataset.tab, detail: null, genre: '', decade: '', rating: '', short: false, tabx: false });
       this._renderTop(); this._renderMain(); this._renderDetail(); this._refresh(); return;
     }
@@ -7060,7 +7085,7 @@ class PlexCenterCardEditor extends HTMLElement {
         <div class="plce-group">Header</div>
         ${this._select(k('header'), 'Controls layout to use', [['main', 'Standard (edit it in Controls layout)'], ['one_row', 'Compact one row (built in: pages left, buttons right)'],
           ...Object.entries(this._config.layouts || {}).map(([id, l]) => [`lay:${id}`, `★ ${l.name}`])])}
-        ${this._select(k('tabs'), 'Page menu', [['tabs', 'Buttons'], ['chip', 'A chip with the page name that opens a menu'], ['button', 'An icon button that opens a menu'], ['expand', 'An icon button that expands into the page icons']])}
+        ${this._select(k('tabs'), 'Page menu', [['tabs', 'Buttons'], ['chip', 'A chip with the page name that opens a menu'], ['button', 'An icon button that opens a menu'], ['expand', 'An icon button that expands into the page icons'], ['single', 'Only the current page\'s button, in the Page menu style: tap it for the others']])}
         ${this._select(k('search'), 'Search', [['field', 'A search box'], ['icon', 'An icon that opens a search bar']])}
         ${this._select(k('filters'), 'Library filters', [['layout', 'As placed in the controls layout'], ['popover', 'All in the Filters popup (with a Filters button)']])}
         ${this._check(k('hide'), 'Hide the header while scrolling down (comes back when scrolling up)')}

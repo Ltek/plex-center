@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.08.205
+
+Card only: reload the browser / app, no restart.
+
+- **Page menu: "Only the current page's button"** (`<screen>_tabs: single`). The page menu shows one button, the current page, in the Page menu style (glass, pills, underline, ...; icon only, name only or both, as set under Page menu → Content). Tap it and the other pages drop down under it (or up, from the bottom bar) as the same buttons. Tap one to go there; tap the button again, the page you're on, or anywhere else, to close it. Works in the header, the bottom bar and the player header, on every screen type.
+
 ## v2026.12.08.204
 
 Card only: reload the browser / app, no restart.
