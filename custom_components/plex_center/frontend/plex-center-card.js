@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.08.202
+// Version: v2026.12.08.203
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.08.202';
+const BUILD_NUMBER = 'v2026.12.08.203';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2188,7 +2188,7 @@ const CARD_CSS = `
 .plc-footer.sticky { position: sticky; bottom: 0; z-index: 7; }
 .plc-footer .plc-hrow { display: flex; flex-direction: row !important; flex-wrap: nowrap; align-items: center; }
 .plc-footer .plc-hl, .plc-footer .plc-hc, .plc-footer .plc-hr { width: auto !important; }
-.plc-footer .plc-hc { flex: 1 1 auto; justify-content: center; min-width: 0; }
+.plc-footer .plc-hc, .plc.onerow .plc-footer .plc-hc { flex: 1 1 auto; justify-content: center; min-width: 0; }   /* the one-row header's flex: none must not shrink the bar */
 .plc-footer .plc-tabs { margin: 0; flex: 1 1 auto; justify-content: space-around; }
 .plc-footer .plc-tabs .plc-tab { flex: 1 0 auto; }
 .plc.bnav .plc-np.mini { margin-bottom: 0; }

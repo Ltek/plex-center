@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.08.203
+
+Card only: reload the browser / app, no restart.
+
+- **Tabs in the bottom bar fit the phone's width.** With the tabs moved to the Footer and the phone's one-row header, the bar's tab column kept only the width of its contents and the last tab was cut off ("TV Show…"). It now fills the bar, and the tabs spread across it.
+
 ## v2026.12.08.202
 
 Needs a Home Assistant restart (the integration changed), then one reload of each open screen. After that, the screens follow changes on their own.
