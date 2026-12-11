@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.11.207
+
+Card only: reload the browser / app, no restart.
+
+- **Full-screen Now playing fits the phone's screen.** It is fixed to the screen (`position: fixed; inset: 0`), but on your dashboard a wrapper around the card catches "fixed" (the same cause as the bottom bar in `.206`), so the panel took that wrapper's size: about 20 % taller than the screen in a test on a 6" phone, with the controls and volume off the bottom. The card now checks each of its full-screen overlays when it opens and while the page scrolls or turns, and if one isn't exactly the screen, gives it the screen's place and size. Also for a phone's details page, the Showtime Remote, sheets (Filters, the TV picker) and the power-on question.
+
 ## v2026.12.08.206
 
 Card only: reload the browser / app, no restart.

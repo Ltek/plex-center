@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.08.206
+// Version: v2026.12.11.207
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.08.206';
+const BUILD_NUMBER = 'v2026.12.11.207';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2556,6 +2556,7 @@ const peek = (key) => CACHE.get(key)?.data;
 // settings are saved on another screen, the card asks again: newer card code → reload once; a changed dashboard
 // config → reload once; changed Plex Center settings (TVs, automations) → the cards redraw in place.
 const LIVE = new Set();   // the Plex Center cards on the page
+const FULL_OVERLAYS = '.plc-npfull, .plc.phone .plc-detail, .plc-remote, .plc-sheet, .plc-ask';
 const FRESH = { hass: null, conns: new WeakSet(), rev: null, dash: null, dashAsked: false, t: null, busy: false, vis: null };
 function reloadOnce(why) {
   try { const k = `plc-reloaded:${why}`; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1'); }
@@ -2808,6 +2809,7 @@ class PlexCenterCard extends HTMLElement {
   connectedCallback() {
     LIVE.add(this);
     if (!this._built && this._hass) this._build();
+    if (this._built) this._fitWatch();
     if (this._built && this._wasPortal) { this._wasPortal = false; this._toPortal(); this._renderTop(); }
     this._onPreview ||= () => {
       if (!this._inPreview()) return;
@@ -2838,6 +2840,7 @@ class PlexCenterCard extends HTMLElement {
   }
   disconnectedCallback() {
     LIVE.delete(this);
+    this._fitMo?.disconnect(); this._fitMo = null; this._fitOff();
     if (this._portal) { this._unportal(); this._wasPortal = true; }
     const mk = this._mkPopOn; this._mkPopOn = null;
     mk?.then?.((u) => typeof u === 'function' && u()).catch?.(() => {});
@@ -2924,6 +2927,7 @@ class PlexCenterCard extends HTMLElement {
     this._root = this.querySelector('.plc');
     this._applyLook();
     this._observeSize();
+    this._fitWatch();
     this._root.addEventListener('click', (e) => this._onClick(e));
     this._root.addEventListener('input', (e) => this._onInput(e));
     this._root.addEventListener('change', (e) => this._onChange(e));
@@ -3653,6 +3657,42 @@ class PlexCenterCard extends HTMLElement {
     const fb = f.getBoundingClientRect?.(), vh = window.innerHeight || 0;
     if (fb && fb.height > 0 && vh && Math.abs(fb.bottom - vh) > 2) { this._toPortal(); this._renderTop(); }
   }
+  /** The card's full-screen overlays (full Now playing, a phone's details page, the Remote, sheets, the power-on
+   *  question) are position: fixed; inset: 0. Where the dashboard makes a wrapper around the card the box that "fixed"
+   *  is fixed to, they take that wrapper's size and place (taller than the screen, scrolling with the page). Then
+   *  each is given the screen's own place and size, and kept there while the page scrolls or turns. */
+  _fitOverlays() {
+    if (!this._root || typeof window === 'undefined') return;
+    const vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+    if (!vw || !vh) return;
+    let any = false;
+    for (const el of this._root.querySelectorAll(FULL_OVERLAYS)) {
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'fixed') continue;
+      any = true;
+      const r = el.getBoundingClientRect();
+      if (!el.offsetWidth || !r.width) continue;
+      if (Math.abs(r.top) < 1 && Math.abs(r.left) < 1 && Math.abs(r.width - vw) < 2 && Math.abs(r.height - vh) < 2) continue;   // on the screen already
+      const z = r.width / el.offsetWidth;   // the card's zoom (Scale)
+      const t0 = parseFloat(cs.top) || 0, l0 = parseFloat(cs.left) || 0;
+      Object.assign(el.style, { top: `${t0 - r.top / z}px`, left: `${l0 - r.left / z}px`, width: `${vw / z}px`, height: `${vh / z}px`, right: 'auto', bottom: 'auto', boxSizing: 'border-box' });
+    }
+    if (any && !this._fitOn) {
+      this._fitOn = () => { if (!this._fitRaf) this._fitRaf = requestAnimationFrame(() => { this._fitRaf = null; this._fitOverlays(); }); };
+      window.addEventListener('scroll', this._fitOn, true); window.addEventListener('resize', this._fitOn);
+    } else if (!any && this._fitOn) this._fitOff();
+  }
+  _fitOff() {
+    if (!this._fitOn) return;
+    window.removeEventListener('scroll', this._fitOn, true); window.removeEventListener('resize', this._fitOn); this._fitOn = null;
+  }
+  _fitWatch() {
+    if (this._fitMo || typeof MutationObserver === 'undefined' || !this._root) return;
+    const soon = () => { if (!this._fitRaf) this._fitRaf = (globalThis.requestAnimationFrame || setTimeout)(() => { this._fitRaf = null; this._fitOverlays(); }); };
+    this._fitMo = new MutationObserver(soon);
+    this._fitMo.observe(this._root, { childList: true, subtree: true });
+  }
+
   /** The bottom bar on document.body: its own copy of the card's styles and classes; its clicks go to the card. */
   _toPortal() {
     if (this._portal || typeof document === 'undefined') return;
