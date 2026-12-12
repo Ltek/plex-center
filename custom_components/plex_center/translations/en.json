@@ -235,7 +235,9 @@
         "url": {
           "name": "YouTube link",
           "description": "Or a YouTube trailer link."
-        }
+        },
+        "activity": {"name": "Activity", "description": "Easy AV Control: the activity to turn the room on with when it is off (else its default)."},
+        "title": {"name": "Title", "description": "The title the trailer is for (for Plex Center's log)."}
       }
     },
     "resume": {

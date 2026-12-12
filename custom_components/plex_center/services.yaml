@@ -84,6 +84,14 @@ play_trailer:
       example: https://www.youtube.com/watch?v=abcdefghijk
       selector:
         text:
+    activity:
+      example: movie
+      selector:
+        text:
+    title:
+      example: Facing El Chapo
+      selector:
+        text:
 resume:
   fields:
     tv:

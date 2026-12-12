@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.12.208
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Trailers turn the room on the way Play does.** A YouTube trailer used to open YouTube on the TV straight away, which woke only the TV (the SHIELD) and never started its room. Now the room comes on first: the TV's Easy AV Control activity (the one picked, else its default), waiting for its picture, or the TV's own Room power / Room status. Then the trailer opens. Each trailer is one entry in Plex Center's log (Actions), with the room steps and their times.
+- **Trailers ask first when the room is off**, like Play, Resume and Start over: "Power on … and start the … trailer?", or, when several Easy AV activities use the TV, the activity list (the pick is the answer). Cancel plays nothing.
+- **Trailer buttons need the Play hold** (the same Hold to play setting and time as Play), on the details panel, in rows (the trailer flag) and in the Calendar.
+- `plex_center.play_trailer` takes `activity` and `title`.
+
 ## v2026.12.11.207
 
 Card only: reload the browser / app, no restart.

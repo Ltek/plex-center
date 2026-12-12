@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.11.207
+// Version: v2026.12.12.208
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.11.207';
+const BUILD_NUMBER = 'v2026.12.12.208';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -4542,7 +4542,7 @@ class PlexCenterCard extends HTMLElement {
 const STYLE_KEYS = ['search_width', 'screen_offset', 'poster_width', 'corner_radius', 'title_size', 'line_size', 'header_size', 'section_size', 'card_padding', 'card_radius',
   'card_border_width', 'card_shadow', 'box_shadows', 'text_shadows', 'layout', ...Object.keys(COLOR_DEFS)];
 /** The buttons that start playback (held, when "Hold to play" is on). */
-const HOLD_SEL = '[data-play], [data-qplay], [data-qrestart], [data-sheetplay], [data-calplay], [data-resume]';
+const HOLD_SEL = '[data-play], [data-qplay], [data-qrestart], [data-sheetplay], [data-calplay], [data-resume], [data-trailergo], [data-trailerli], [data-caltrailer]';
 const HOLDS = [['[data-markall]', 'hold_markall_ms', 'Mark all'], ['[data-mark], [data-cwmark]', 'hold_mark_ms', 'Mark watched'], [HOLD_SEL, 'hold_ms', 'Play']];
 /** Run after the browser has painted (so a CSS transition starts from the state just set). */
 const nextFrame = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => requestAnimationFrame(fn)) : setTimeout(fn, 30));
@@ -4775,15 +4775,14 @@ Object.assign(PlexCenterCard.prototype, {
 
   // ---- play
 
-  async _play(it, mode, opts = {}) {
-    const tv = opts.tv || this._target();
-    if (!tv || !it?.key) return;
-    if (tv === 'local') { this._openLocal(it.type === 'episode' ? it.key : it.key); return; }
-    const what = it.type === 'episode' ? `${it.show || ''} S${it.season}E${it.episode}` : (it.show || it.title);
+  /** Before anything plays on a TV whose room is off: ask (or let the activity pick be the question), the same for
+   *  Play, Resume, Start over and trailers. Resolves null when cancelled, else { activity, room } (room: the Easy AV
+   *  Control room Plex Center will turn on first). */
+  async _powerFirst(tv, what, opts = {}) {
     // the TV's own Room power off: ask before turning the room on
     if (tv.power_entity && !opts.confirmed) {
       const st = this._hass?.states?.[tv.power_entity];
-      if (st && st.state !== String(tv.power_on || 'on') && !(await this._askPower(tvLabel(tv), what))) return;
+      if (st && st.state !== String(tv.power_on || 'on') && !(await this._askPower(tvLabel(tv), what, opts.yes))) return null;
     }
     // Easy AV Control: the room off → ask, then Plex Center turns it on first (which activity: asked when several use this TV)
     let activity = opts.activity, room = null;
@@ -4794,13 +4793,24 @@ Object.assign(PlexCenterCard.prototype, {
       if (!on) {
         if (activity === undefined && st && st !== 'starting' && info.activities.length > 1) {
           activity = await this._avPick(info, `${info.name} is off. Power on with…`);   // the pick is the confirmation
-          if (activity === undefined) return;
-        } else if (!opts.confirmed && st !== 'starting' && !(await this._askPower(info.name, what))) return;
+          if (activity === undefined) return null;
+        } else if (!opts.confirmed && st !== 'starting' && !(await this._askPower(info.name, what, opts.yes))) return null;
         room = info;
-        this._avPlayItem = { it, mode, activity, tv: tv.id };
         if (page) { this._v.avOpen = true; this._v.avHidden = null; this._avOnView(this._avView); }
       }
     }
+    return { activity, room };
+  },
+
+  async _play(it, mode, opts = {}) {
+    const tv = opts.tv || this._target();
+    if (!tv || !it?.key) return;
+    if (tv === 'local') { this._openLocal(it.type === 'episode' ? it.key : it.key); return; }
+    const what = it.type === 'episode' ? `${it.show || ''} S${it.season}E${it.episode}` : (it.show || it.title);
+    const go = await this._powerFirst(tv, what, opts);
+    if (!go) return;
+    const { activity, room } = go;
+    if (room) this._avPlayItem = { it, mode, activity, tv: tv.id };
     this._toast(room ? `Turning on ${room.name}, then playing ${what}…` : `${mode === 'restart' ? 'Starting over' : 'Playing'} ${what} on ${tvLabel(tv)}…`);
     if (!room && cfg(this._c, 'after_play') === 'nowplaying') this._showPlaying(tv);
     const stop = this._roomWatch(tv);
@@ -4812,8 +4822,8 @@ Object.assign(PlexCenterCard.prototype, {
     finally { stop(); }
   },
   /** "The Theater is off: power on and start …?" Resolves true for Power on and play, false for Cancel. */
-  _askPower(name, what) {
-    return this._ask({ icon: 'mdi:power', title: `${name} is off`, text: `Power on ${name} and start ${what}?`, yes: 'Power on and play' });
+  _askPower(name, what, yes = 'Power on and play') {
+    return this._ask({ icon: 'mdi:power', title: `${name} is off`, text: `Power on ${name} and start ${what}?`, yes });
   },
   _ask({ icon, title, text, yes, no = 'Cancel' }) {
     this._askEnd(false);
@@ -5025,9 +5035,18 @@ Object.assign(PlexCenterCard.prototype, {
       return;
     }
     if (!tgt) return;
-    this._toast(`Playing the trailer on ${tvLabel(tgt)}…`);
-    const data = it.trailer_key ? { key: String(it.key) } : { url: it.trailer || search };
-    this._hass.callService('plex_center', 'play_trailer', { tv: tgt.id, ...data }).catch((err) => this._toast(`Trailer: ${err?.message || err}`));
+    const name = it.show || it.title || '';
+    (async () => {
+      const go = await this._powerFirst(tgt, `the ${name ? `${name} ` : ''}trailer`, { yes: 'Power on and play the trailer' });
+      if (!go) return;
+      const { activity, room } = go;
+      this._toast(room ? `Turning on ${room.name}, then playing the trailer…` : `Playing the trailer on ${tvLabel(tgt)}…`);
+      const data = it.trailer_key ? { key: String(it.key) } : { url: it.trailer || search };
+      const stop = this._roomWatch(tgt);
+      try { await this._hass.callService('plex_center', 'play_trailer', { tv: tgt.id, ...data, ...(activity ? { activity } : {}), ...(name ? { title: name } : {}) }); }
+      catch (err) { this._toast(`Trailer: ${err?.message || err}`); }
+      finally { stop(); }
+    })();
   },
 
   _trailer(url) {

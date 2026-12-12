@@ -983,3 +983,31 @@ async def test_position_action_reads_the_server(hass, calls):
     with patch.object(services, "find_tv", lambda h, name: (NS(), tv)), patch.object(play, "_markers_of", lambda h, t: None):
         r = await hass.services.async_call("plex_center", "position", {"tv": "LR"}, blocking=True, return_response=True)
     assert r["source"] == "player" and r["state"] == "playing" and r["position"] >= 100, r
+
+
+async def test_trailer_turns_the_room_on_first_like_play(hass, calls):
+    """The Theater off: a YouTube trailer turns its Easy AV Control room on with the activity picked, waits for the
+    picture, and only then opens YouTube; the whole thing is one entry in Plex Center's log."""
+    from custom_components.plex_center import avcontrol, eventlog
+    _pip(hass)
+    tv = {"name": "Theater", "id": "theater", "pipup": "media_player.pip"}
+    order = []
+
+    async def ensure_on(h, t, av, title, activity=None):
+        order.append(("room on", activity))
+        return True
+
+    async def wait_picture(h, av):
+        order.append(("picture",))
+        return "picture ready"
+
+    async def back(h, t):
+        order.append(("players back",))
+    with patch.object(avcontrol, "applies", lambda h, t: {"room": "theater", "name": "Theater"}), \
+            patch.object(avcontrol, "ensure_on", ensure_on), patch.object(avcontrol, "wait_picture", wait_picture), \
+            patch.object(play, "_players_back", back):
+        await play.trailer(hass, tv, url="https://www.youtube.com/watch?v=abcdefghijk", activity="movie", title="Facing El Chapo")
+    assert order == [("room on", "movie"), ("players back",), ("picture",)], order
+    assert calls[-1][1] == "launch_app", "YouTube after the room"
+    e = eventlog.entries(hass)[-1]
+    assert "Facing El Chapo (trailer, YouTube)" in e["action"] + e["message"] and "Easy AV Control Theater turned on" in e["message"], e

@@ -22,7 +22,7 @@ PLAY_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Optional("key"): vo
 MARK_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Required("key"): vol.All(cv.string, vol.Match(r"^\d+$")),
                           vol.Required("watched"): cv.boolean})
 TRAILER_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Optional("key"): vol.All(cv.string, vol.Match(r"^\d+$")),
-                             vol.Optional("url"): cv.string})
+                             vol.Optional("url"): cv.string, vol.Optional("activity"): cv.string, vol.Optional("title"): cv.string})
 RESUME_SCHEMA = vol.Schema({vol.Required("tv"): cv.string})
 ROOM_POWER_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Required("on"): cv.boolean})
 DEMO_PLAY_SCHEMA = vol.Schema({vol.Required("tv"): cv.string, vol.Optional("sequence", default="all"): cv.string,
@@ -206,7 +206,7 @@ def async_register(hass: HomeAssistant) -> None:
     async def play_trailer(call: ServiceCall) -> None:
         entry, tv = find_tv(hass, call.data["tv"])
         if call.data.get("url"):
-            await trailer(hass, tv, url=call.data["url"])
+            await trailer(hass, tv, url=call.data["url"], activity=call.data.get("activity"), title=call.data.get("title", ""))
             return
         if not call.data.get("key"):
             raise HomeAssistantError("Give a trailer link or the Plex key of a title")
@@ -219,7 +219,7 @@ def async_register(hass: HomeAssistant) -> None:
             d = item_dict(extra)
             d["link"] = app_link(server.machineIdentifier, {"type": "clip", "key": str(extra.ratingKey)})
             return d
-        await trailer(hass, tv, item=await entry.runtime_data.conn.async_call(tv.get(TV_USER), find))
+        await trailer(hass, tv, item=await entry.runtime_data.conn.async_call(tv.get(TV_USER), find), activity=call.data.get("activity"))
 
     hass.services.async_register(DOMAIN, "mark", _logged(hass, "mark", mark), schema=MARK_SCHEMA)
     hass.services.async_register(DOMAIN, "play_trailer", _logged(hass, "play_trailer", play_trailer), schema=TRAILER_SCHEMA)

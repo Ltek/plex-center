@@ -955,23 +955,54 @@ async def _volume_power(hass: HomeAssistant, tv: dict[str, Any], route: str, act
 
 
 
-async def trailer(hass: HomeAssistant, tv: dict[str, Any], url: str | None = None, item: dict[str, Any] | None = None) -> None:
-    """A trailer on the TV: a YouTube link opens in the TV's YouTube app; a Plex trailer (an extra) opens in Plex."""
+async def _room_first(hass: HomeAssistant, tv: dict[str, Any], title: str, activity: str | None, steps: "Steps") -> None:
+    """The room on before something plays, as start() does: the TV's Easy AV Control room (the activity asked for, else
+    its default) and its picture, else the TV's own Room power / Room status."""
+    from . import avcontrol  # noqa: PLC0415
+    av = avcontrol.applies(hass, tv)
+    steps.note(f"Room: {_room_plan(hass, tv, av, True)}")
+    if av and await avcontrol.ensure_on(hass, tv, av, title, activity):
+        steps.mark(f"Easy AV Control {av.get('name') or av.get('room')} turned on")
+        await _players_back(hass, tv)
+        steps.mark("players back")
+        steps.mark(await avcontrol.wait_picture(hass, av))
+    if tv.get(TV_POWER) or tv.get(TV_STATUS):
+        was = room_ready(hass, tv)
+        await ensure_ready(hass, tv)
+        steps.mark("room ready")
+        if was is False:
+            await _players_back(hass, tv)
+            steps.mark("players back")
+
+
+async def trailer(hass: HomeAssistant, tv: dict[str, Any], url: str | None = None, item: dict[str, Any] | None = None,
+                  activity: str | None = None, title: str = "") -> None:
+    """A trailer on the TV: a YouTube link opens in the TV's YouTube app; a Plex trailer (an extra) opens in Plex.
+    Either way the room comes on first, the same way Play turns it on (Easy AV Control's activity, Room power)."""
     route = route_for(hass, tv)
     if route is None:
         raise HomeAssistantError(f"{tv.get(TV_NAME) or 'This TV'} has no usable player")
     if url:
         if not re.match(r"^https://(www\.)?(youtube\.com|youtu\.be)/[A-Za-z0-9_?=&./%+-]+$", url):
             raise HomeAssistantError("Only YouTube trailer links can be opened on the TV")
-        if tv.get(TV_PIPUP) and hass.states.get(tv[TV_PIPUP]):
-            await _svc(hass, "pipup", "launch_app", {"uri": url}, tv[TV_PIPUP])
-        elif tv.get(TV_ADB):
-            await _svc(hass, "androidtv", "adb_command", {"command": f"input keyevent KEYCODE_WAKEUP; am start -a android.intent.action.VIEW -d '{url}'"}, tv[TV_ADB])
-        else:
-            raise HomeAssistantError("Opening YouTube on this TV needs PiPup or ADB")
+        steps = Steps(tv, f"{title or 'Trailer'} (trailer, YouTube)")
+        try:
+            await _room_first(hass, tv, title or "trailer", activity, steps)
+            if tv.get(TV_PIPUP) and hass.states.get(tv[TV_PIPUP]):
+                await _svc(hass, "pipup", "launch_app", {"uri": url}, tv[TV_PIPUP])
+                steps.mark("YouTube opened (PiPup)")
+            elif tv.get(TV_ADB):
+                await _svc(hass, "androidtv", "adb_command", {"command": f"input keyevent KEYCODE_WAKEUP; am start -a android.intent.action.VIEW -d '{url}'"}, tv[TV_ADB])
+                steps.mark("YouTube opened (ADB)")
+            else:
+                raise HomeAssistantError("Opening YouTube on this TV needs PiPup or ADB")
+        except Exception as err:
+            steps.log(hass, err)
+            raise
+        steps.log(hass)
         return
     if item:
-        await start(hass, tv, item, "play")
+        await start(hass, tv, item, "play", activity=activity)   # start() turns the room on and logs it
         return
     raise HomeAssistantError("Give a trailer link or a Plex title with a trailer")
 
