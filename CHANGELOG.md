@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.13.209
+
+Card only: reload the browser / app, no restart.
+
+- **Full-screen Now playing no longer starts under Home Assistant's header.** `.207` gave it the whole screen, but Home Assistant's own header (the dashboard's views) stays on top of the dashboard, so the top of the panel (Open show, Close) was hidden behind it. The card now finds the first row of the screen where the panel is really on top and fits the panel from there to the bottom, the screen's full width. It measures where the panel lands and corrects it, so the card's Scale can't throw it off. Also for a phone's details page, the Remote, sheets and the power-on question.
+
 ## v2026.12.12.208
 
 Needs a Home Assistant restart (the integration changed).

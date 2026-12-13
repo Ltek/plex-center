@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.12.208
+// Version: v2026.12.13.209
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.12.208';
+const BUILD_NUMBER = 'v2026.12.13.209';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2557,6 +2557,40 @@ const peek = (key) => CACHE.get(key)?.data;
 // config → reload once; changed Plex Center settings (TVs, automations) → the cards redraw in place.
 const LIVE = new Set();   // the Plex Center cards on the page
 const FULL_OVERLAYS = '.plc-npfull, .plc.phone .plc-detail, .plc-remote, .plc-sheet, .plc-ask';
+/** Put a fixed element at (top, left, width, height) in screen pixels, whatever box "fixed" is fixed to and whatever the
+ *  card's zoom: place it, measure where it really is, correct, a few times. */
+function fitPlace(el, top, left, width, height) {
+  for (let i = 0; i < 3; i++) {
+    const r = el.getBoundingClientRect();
+    if (Math.abs(r.top - top) < 1 && Math.abs(r.left - left) < 1 && Math.abs(r.width - width) < 1 && Math.abs(r.height - height) < 1) return;
+    const z = (r.width && el.offsetWidth) ? r.width / el.offsetWidth : 1;
+    const cs = getComputedStyle(el), px = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+    const t0 = px(el.style.top, px(cs.top, 0)), l0 = px(el.style.left, px(cs.left, 0));
+    Object.assign(el.style, { top: `${t0 + (top - r.top) / z}px`, left: `${l0 + (left - r.left) / z}px`, right: 'auto', bottom: 'auto', boxSizing: 'border-box',
+      width: `${el.offsetWidth + (width - r.width) / z}px`, height: `${el.offsetHeight + (height - r.height) / z}px` });
+  }
+}
+/** What's drawn on top at a point of the screen, looking into shadow roots (Home Assistant's header is in one). */
+function topAt(x, y) {
+  let root = document, hit = null;
+  for (let i = 0; i < 40 && root?.elementFromPoint; i++) {
+    const e = root.elementFromPoint(x, y);
+    if (!e || e === hit) break;
+    hit = e;
+    if (!e.shadowRoot) break;
+    root = e.shadowRoot;
+  }
+  return hit;
+}
+/** The first row (from the top of the screen) where `el` is what's on top: below Home Assistant's header, if any. */
+function visibleTop(el, vw, vh) {
+  if (typeof document === 'undefined' || !document.elementFromPoint) return 0;
+  for (let y = 0; y < vh / 2; y += 2) {
+    const hit = topAt(Math.round(vw / 2), y);
+    if (hit && (hit === el || el.contains(hit))) return y;
+  }
+  return 0;
+}
 const FRESH = { hass: null, conns: new WeakSet(), rev: null, dash: null, dashAsked: false, t: null, busy: false, vis: null };
 function reloadOnce(why) {
   try { const k = `plc-reloaded:${why}`; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1'); }
@@ -3667,15 +3701,16 @@ class PlexCenterCard extends HTMLElement {
     if (!vw || !vh) return;
     let any = false;
     for (const el of this._root.querySelectorAll(FULL_OVERLAYS)) {
-      const cs = getComputedStyle(el);
-      if (cs.position !== 'fixed') continue;
+      if (getComputedStyle(el).position !== 'fixed' || !el.offsetWidth) continue;
       any = true;
-      const r = el.getBoundingClientRect();
-      if (!el.offsetWidth || !r.width) continue;
-      if (Math.abs(r.top) < 1 && Math.abs(r.left) < 1 && Math.abs(r.width - vw) < 2 && Math.abs(r.height - vh) < 2) continue;   // on the screen already
-      const z = r.width / el.offsetWidth;   // the card's zoom (Scale)
-      const t0 = parseFloat(cs.top) || 0, l0 = parseFloat(cs.left) || 0;
-      Object.assign(el.style, { top: `${t0 - r.top / z}px`, left: `${l0 - r.left / z}px`, width: `${vw / z}px`, height: `${vh / z}px`, right: 'auto', bottom: 'auto', boxSizing: 'border-box' });
+      // the part of the screen it can use: below Home Assistant's own header (which stays on top of the dashboard)
+      const key = `${vw}x${vh}`;
+      if (this._fitKey !== key) {
+        fitPlace(el, 0, 0, vw, vh);
+        this._fitTop = visibleTop(el, vw, vh);
+        this._fitKey = key;
+      }
+      fitPlace(el, this._fitTop || 0, 0, vw, vh - (this._fitTop || 0));
     }
     if (any && !this._fitOn) {
       this._fitOn = () => { if (!this._fitRaf) this._fitRaf = requestAnimationFrame(() => { this._fitRaf = null; this._fitOverlays(); }); };
