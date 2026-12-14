@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.14.211
+// Version: v2026.12.14.212
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.14.211';
+const BUILD_NUMBER = 'v2026.12.14.212';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2172,6 +2172,7 @@ const CARD_CSS = `
 .plc.onerow .plc-hl { min-width: 7em; }
 /* bigger touch targets on phones */
 .plc.phone .plc-chip, .plc.phone .plc-tab, .plc.phone .plc-select, .plc.phone .plc-search, .plc.phone .plc-btn { min-height: max(34px, calc(44px / var(--plc-scale, 1))); }
+.plc.phone .plc-chip.icononly { min-width: max(34px, calc(44px / var(--plc-scale, 1))); justify-content: center; }   /* an icon-only chip: round, not a tall pill */
 .plc.phone .plc-icon-btn { width: max(34px, calc(44px / var(--plc-scale, 1))); height: max(34px, calc(44px / var(--plc-scale, 1))); }
 .plc.phone .plc-np-ctl .plc-icon-btn:not(.big) { width: calc(max(34px, calc(44px / var(--plc-scale, 1))) * var(--np-s, 1));
   height: calc(max(34px, calc(44px / var(--plc-scale, 1))) * var(--np-s, 1)); }
@@ -2193,7 +2194,7 @@ const CARD_CSS = `
 .plc-footer .plc-tabs .plc-tab { flex: 1 0 auto; }
 .plc.bnav .plc-np.mini { margin-bottom: 0; }
 .plc.bnavfix .plc-footer.sticky { position: fixed; bottom: 0; left: var(--plc-bnav-l, 0px); width: var(--plc-bnav-w, 100%); margin: 0; box-sizing: border-box; }
-.plc.bnavfix { padding-bottom: calc(var(--plc-bnav-h, 64px) + 8px); }
+.plc.bnavfix, .plc.homelay.bnavfix { padding-bottom: calc(var(--plc-bnav-h, 64px) + 8px) !important; }   /* the page scrolls up from under the bar (the bar may be on the page itself, not in the card) */
 .plc-portal > .plc { padding: 0 !important; margin: 0; background: none; height: 0; overflow: visible; }
 .plc-portal[hidden] { display: none; }
 .plc-portal .plc-footer.sticky { z-index: 3; }   /* under Home Assistant's own menus and dialogs */

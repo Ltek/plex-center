@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.14.212
+
+Card only: reload the browser / app, no restart.
+
+- **Phones: the page scrolls all the way up from under the bottom bar.** With the bar fixed to the screen (moved onto the page itself, `.206`), Home's own rule set the card's bottom padding to 0, so the last row (Coming Soon) stayed behind the bar. The room for the bar now always wins.
+- **Phones: icon-only chips are round.** The cycle / scroll buttons next to View all were tall narrow pills (the phone's 44 px touch height with an icon's width); they are now as wide as they are tall.
+
 ## v2026.12.14.211
 
 Needs a Home Assistant restart (the integration changed).
