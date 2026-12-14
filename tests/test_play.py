@@ -1011,3 +1011,29 @@ async def test_trailer_turns_the_room_on_first_like_play(hass, calls):
     assert calls[-1][1] == "launch_app", "YouTube after the room"
     e = eventlog.entries(hass)[-1]
     assert "Facing El Chapo (trailer, YouTube)" in e["action"] + e["message"] and "Easy AV Control Theater turned on" in e["message"], e
+
+
+async def test_slow_title_page_opens_and_presses_again(hass):
+    """The TCL's Plex app took more than PiPup's 30 s to show the title page: open it again and press (no Home)."""
+    from custom_components.plex_center import eventlog
+    calls, fail = [], {"n": 1}
+
+    async def svc(call):
+        calls.append((call.service, call.data.get("key") or call.data.get("click")))
+        if call.service == "launch_app" and fail["n"]:
+            fail["n"] -= 1
+            raise HomeAssistantError("launch failed (404): launched, but action-button-watch not found in com.plexapp.android within 30 s")
+    for s_ in ("launch_app", "send_key"):
+        hass.services.async_register("pipup", s_, svc)
+    _pip(hass)
+    tv = {"name": "Living Room TV", "pipup": "media_player.pip"}
+    item = {"key": "2", "title": "Dune", "link": f"plex://libraries/{SID}/movie/x/2"}
+    with patch("asyncio.sleep"), patch.object(play, "wake", AsyncMock(return_value=False)):
+        await play.start(hass, tv, item, "play", start_room=False)
+    assert calls == [("launch_app", "action-button-watch"), ("launch_app", "action-button-watch")], calls
+    assert "the title page was slow" in eventlog.entries(hass)[-1]["message"]
+    calls.clear(); fail["n"] = 2
+    with patch("asyncio.sleep"), patch.object(play, "wake", AsyncMock(return_value=False)), \
+            pytest.raises(HomeAssistantError, match="Watch button didn't show|watch button didn't show"):
+        await play.start(hass, tv, item, "play", start_room=False)
+    assert ("send_key", "home") not in calls, "never Home: it would close Plex"

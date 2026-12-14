@@ -240,6 +240,13 @@ def can_power_off(tv: dict[str, Any]) -> bool:
     return bool(tv.get(TV_ADB) or tv.get(TV_REMOTE) or (room and room.split(".", 1)[0] not in ON_ONLY))
 
 
+def _slow_page(err: Exception) -> bool:
+    """PiPup opened Plex but the button wasn't on its page in time: "launched, but action-button-watch not found in
+    com.plexapp.android within 30 s"."""
+    m = str(err)
+    return "launched" in m and "not found" in m and "within" in m
+
+
 async def wake(hass: HomeAssistant, tv: dict[str, Any], tries: int = 40, steps: Steps | None = None) -> bool:
     """Make the TV ready for a title: on, screensaver closed, no 'not responding' box. True if it was off."""
     mark = steps.mark if steps else (lambda _s: None)
@@ -379,6 +386,18 @@ async def start(hass: HomeAssistant, tv: dict[str, Any], item: dict[str, Any], m
                     try:
                         await launch(button)
                     except HomeAssistantError as err:
+                        if _slow_page(err):
+                            # Plex opened the title but its page took longer than PiPup waits (more than 30 s on the
+                            # TCLs, cold or not): open it again and press, now that the page has loaded
+                            steps.mark("the title page was slow: open it again and press")
+                            try:
+                                await launch(button)
+                                return
+                            except HomeAssistantError as err2:
+                                if _slow_page(err2):
+                                    raise HomeAssistantError(f"Plex opened the title on {_name(tv)} but its "
+                                                             f"{button.rsplit('-', 1)[-1]} button didn't show (twice). Try again.") from err2
+                                raise
                         if "not on screen" not in str(err):
                             raise
                         # Plex opened behind the screensaver (or was slow to start): Home closes it, then once more

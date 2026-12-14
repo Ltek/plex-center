@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.14.211
+
+Needs a Home Assistant restart (the integration changed).
+
+- **Play on a TCL when Plex is slow to show the title page.** Plex opened the title, but its page took longer than PiPup will wait for the Watch button (30 s at most), so Play failed with "launched, but action-button-watch not found … within 30 s" and nothing started. A second try worked, because the page was open by then. Now Plex Center does that second try itself: it opens the title again and presses Watch (or Start over) once more, and notes it in the Play's log entry ("the title page was slow"). It never presses Home there, which would close Plex.
+
 ## v2026.12.14.210
 
 Card only: reload the browser / app, no restart.
