@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.13.209
+// Version: v2026.12.14.210
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.13.209';
+const BUILD_NUMBER = 'v2026.12.14.210';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2582,14 +2582,20 @@ function topAt(x, y) {
   }
   return hit;
 }
-/** The first row (from the top of the screen) where `el` is what's on top: below Home Assistant's header, if any. */
-function visibleTop(el, vw, vh) {
-  if (typeof document === 'undefined' || !document.elementFromPoint) return 0;
-  for (let y = 0; y < vh / 2; y += 2) {
-    const hit = topAt(Math.round(vw / 2), y);
-    if (hit && (hit === el || el.contains(hit))) return y;
-  }
-  return 0;
+/** The box of the screen where `el` is what's on top: from each edge inwards (through the middle of the screen), the
+ *  first point where nothing of Home Assistant's (its header, its sidebar) covers it. */
+function visibleBox(el, vw, vh) {
+  const box = { top: 0, left: 0, right: vw, bottom: vh };
+  if (typeof document === 'undefined' || !document.elementFromPoint) return box;
+  const mine = (x, y) => { const hit = topAt(x, y); return !!hit && (hit === el || el.contains(hit)); };
+  const cx = Math.round(vw / 2), cy = Math.round(vh / 2);
+  const scan = (from, to, at) => { for (let v = from, d = from < to ? 2 : -2; from < to ? v < to : v > to; v += d) if (at(v)) return v; return from; };
+  box.top = scan(0, cy, (y) => mine(cx, y));
+  box.left = scan(0, cx, (x) => mine(x, cy));
+  box.right = scan(vw - 1, cx, (x) => mine(x, cy)) + 1;
+  box.bottom = scan(vh - 1, cy, (y) => mine(cx, y)) + 1;
+  if (box.right - box.left < 200 || box.bottom - box.top < 200) return { top: 0, left: 0, right: vw, bottom: vh };   // something odd: the whole screen
+  return box;
 }
 const FRESH = { hass: null, conns: new WeakSet(), rev: null, dash: null, dashAsked: false, t: null, busy: false, vis: null };
 function reloadOnce(why) {
@@ -3703,19 +3709,22 @@ class PlexCenterCard extends HTMLElement {
     for (const el of this._root.querySelectorAll(FULL_OVERLAYS)) {
       if (getComputedStyle(el).position !== 'fixed' || !el.offsetWidth) continue;
       any = true;
-      // the part of the screen it can use: below Home Assistant's own header (which stays on top of the dashboard)
+      // the part of the screen it can use: not under Home Assistant's own header or sidebar (they stay on top of the
+      // dashboard). Found when the overlay opens and when the window changes size.
       const key = `${vw}x${vh}`;
-      if (this._fitKey !== key) {
+      if (this._fitKey !== key || this._fitEl !== el) {
         fitPlace(el, 0, 0, vw, vh);
-        this._fitTop = visibleTop(el, vw, vh);
-        this._fitKey = key;
+        this._fitBox = visibleBox(el, vw, vh);
+        this._fitKey = key; this._fitEl = el;
       }
-      fitPlace(el, this._fitTop || 0, 0, vw, vh - (this._fitTop || 0));
+      const b = this._fitBox || { top: 0, left: 0, right: vw, bottom: vh };
+      fitPlace(el, b.top, b.left, b.right - b.left, b.bottom - b.top);
     }
     if (any && !this._fitOn) {
       this._fitOn = () => { if (!this._fitRaf) this._fitRaf = requestAnimationFrame(() => { this._fitRaf = null; this._fitOverlays(); }); };
       window.addEventListener('scroll', this._fitOn, true); window.addEventListener('resize', this._fitOn);
     } else if (!any && this._fitOn) this._fitOff();
+    if (!any) this._fitEl = null;   // the next one to open measures again (the sidebar may have opened or closed)
   }
   _fitOff() {
     if (!this._fitOn) return;

@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.14.210
+
+Card only: reload the browser / app, no restart.
+
+- **The Showtime Remote (and the other full-screen views) fit beside Home Assistant's sidebar.** On a PC with the sidebar open, the Remote took the whole window, so its left part (the title, the volume buttons, Intermission) was under the sidebar. `.209` kept it below Home Assistant's header only. Now the card checks every side when a full-screen view opens (and when the window changes size), and fits it to the part of the window where nothing of Home Assistant's covers it. The same for Now playing, details, sheets and the power-on question.
+
 ## v2026.12.13.209
 
 Card only: reload the browser / app, no restart.
