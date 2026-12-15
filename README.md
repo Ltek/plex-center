@@ -1,54 +1,198 @@
-# Plex Center (Ltek)
+<h1 align="center">Plex Center (Ltek)</h1>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="custom_components/plex_center/brand/dark_logo.png">
-  <img src="custom_components/plex_center/brand/logo.png" alt="Plex Center" width="200">
-</picture>
-
-Browse your Plex library on a Home Assistant dashboard and play on your TVs, the way you would with the remote.
-Each TV shows the libraries, Continue Watching and watched marks of the Plex Home user its Plex app uses.
-
-[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Ltek&repository=plex-center&category=integration)
-
-One integration, with its Dashboard card included: no login, no tokens in the browser.
-
-## Screenshots
-
-The titles and artwork below are made up for the screenshots.
-
-**Home on a tablet:** Watching now (including a TV that's off with a show to resume), Continue watching, Recently
-Added and Coming Soon, with the Now playing panel.
-
-![Home on a tablet](screenshots/01-home-tablet.png)
-
-**A show's details:** Play on, Trailer, Mark watched, and its seasons and episodes.
-
-![A show's details](screenshots/02-library-details.png)
-
-**Calendar** from Sonarr and Radarr: episodes and movie releases (in cinemas, digital, Blu-ray).
-
-![Calendar on a tablet](screenshots/03-calendar-tablet.png)
-
-**On a phone:** Home, the Calendar, and Now playing.
-
-<p>
-  <img src="screenshots/04-home-phone.png" alt="Home on a phone" width="260">
-  <img src="screenshots/05-calendar-phone.png" alt="Calendar on a phone" width="260">
-  <img src="screenshots/06-now-playing-phone.png" alt="Now playing on a phone" width="260">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/plex_center/brand/dark_logo.png">
+    <img src="custom_components/plex_center/brand/logo.png" alt="Plex Center" width="200">
+  </picture>
 </p>
 
-## What you need
+<p align="center">
+  <strong>Full featured Plex control and dashboard, for every room in the house</strong><br>
+  A Home Assistant integration with its own dashboard card: browse your Plex library as posters and play on your TVs.
+</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Ltek&repository=plex-center&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open this repository in HACS."></a>
+</p>
+
+---
+
+### ✨ Highlights
+
+- 🎨 **Customize any display** (phone and tablet, portrait and landscape) with a visual editor
+- 📺 **Control your Android / Google TVs** the way you would with the physical remote
+- 🔒 **No Plex login in the browser** and no tokens on the dashboard
+- ✅ **Works with the 2026 Plex app for Android TV**, which no longer accepts remote control from Home Assistant
+- ⚡ **Start, Resume and show on any TV**, even when the AV system is off: Plex Center powers the room on first
+- 👪 **Every room its own Plex Home user**, with its own Continue Watching and watched marks
+- 📅 **Calendar and Coming Soon** straight from Sonarr and Radarr, with nothing to type
+- 🎛️ **Showtime Remote**: a full-screen remote for a dark room, with lighting, sleep timer and Demos
+- 🍿 **Demos** to show off a theater: trimmed clips, played one by one or straight through
+- 🤖 **Automations**: events and scenes at the intro and the credits, and actions for everything
+- 📋 **Its own log** of what it did, in the card
+
+---
+
+## 📚 Table of Contents
+
+- [Screenshots](#-screenshots)
+- [Quick install (5 minutes)](#-quick-install-5-minutes)
+- [What you get](#-what-you-get)
+- [It handles the hard parts](#-it-handles-the-hard-parts)
+- [What you need](#-what-you-need) — and PiPup / Plex Home user setup
+- [Actions](#-actions) — for your automations and scripts
+- [Intros and credits](#-intros-and-credits)
+- [Demos](#-demos-show-off-the-theater)
+- [Easy AV Control](#-easy-av-control-power-the-room-on-and-off)
+- [Rooms with several devices](#-rooms-with-several-devices-a-theater)
+- [Notes](#-notes)
+- [Credits](#credits)
+
+---
+
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/tablet1.JPG"><img src="screenshots/tablet1.JPG" width="100%" alt="Home on a large screen: Next episode, Continue watching, Recently Added and Coming Soon"></a><br><sub>Home on a large screen: Next episode, Continue watching, Recently Added and Coming Soon</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/tablet2.JPG"><img src="screenshots/tablet2.JPG" width="100%" alt="A movie's details next to Home: ratings, Play on, Trailer, Mark watched, Resume"></a><br><sub>A movie's details next to Home: ratings, Play on, Trailer, Mark watched, Resume</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/phone1.jpg"><img src="screenshots/phone1.jpg" width="100%" alt="Phone: Watching now and the Home rows, every control in the bottom bar"></a><br><sub>Phone: Watching now and the Home rows, every control in the bottom bar</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/Phone2.jpg"><img src="screenshots/Phone2.jpg" width="100%" alt="Phone: the one-button page menu"></a><br><sub>Phone: the one-button page menu</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/Calendar.JPG"><img src="screenshots/Calendar.JPG" width="100%" alt="Calendar from Sonarr and Radarr: episodes, cinemas, digital and Blu-ray"></a><br><sub>Calendar from Sonarr and Radarr: episodes, cinemas, digital and Blu-ray</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/ComingSoon.JPG"><img src="screenshots/ComingSoon.JPG" width="100%" alt="Coming Soon: movies and TV, side by side"></a><br><sub>Coming Soon: movies and TV, side by side</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/NowPlaying-movie.JPG"><img src="screenshots/NowPlaying-movie.JPG" width="100%" alt="Now playing: progress, ends-at, skip, volume, power and Move to"></a><br><sub>Now playing: progress, ends-at, skip, volume, power and Move to</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/Launcher.JPG"><img src="screenshots/Launcher.JPG" width="100%" alt="Now playing another app: the TV's own screen"></a><br><sub>Now playing another app: the TV's own screen</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/NowShowingremote.JPG"><img src="screenshots/NowShowingremote.JPG" width="100%" alt="Showtime Remote: full screen, for a dark room, with lighting and sleep"></a><br><sub>Showtime Remote: full screen, for a dark room, with lighting and sleep</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/demos.JPG"><img src="screenshots/demos.JPG" width="100%" alt="Demos: play clips one by one, straight through or on a loop"></a><br><sub>Demos: play clips one by one, straight through or on a loop</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/demo-builder.JPG"><img src="screenshots/demo-builder.JPG" width="100%" alt="Demo builder: make collections of clips and put them in order"></a><br><sub>Demo builder: make collections of clips and put them in order</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/Surprise.JPG"><img src="screenshots/Surprise.JPG" width="100%" alt="Surprise me: a random pick, played after a short countdown"></a><br><sub>Surprise me: a random pick, played after a short countdown</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/PowerOnPlay.JPG"><img src="screenshots/PowerOnPlay.JPG" width="100%" alt="Play while the room is off: power on first, then play"></a><br><sub>Play while the room is off: power on first, then play</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="screenshots/selector.JPG"><img src="screenshots/selector.JPG" width="100%" alt="The TV picker, with each TV's state"></a><br><sub>The TV picker, with each TV's state</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 Quick install (5 minutes)
+
+1. Install **Plex Center** from HACS (category *Integration*) and restart Home Assistant.
+2. **Settings → Devices & services → Add integration → Plex Center**, and pick your Plex server.
+3. Add the card to a dashboard:
+
+```yaml
+type: custom:plex-center-card
+```
+
+Most of it is hands-off:
+
+- **Your Plex server** comes from the Plex integration you already have.
+- **Your TVs** are found from your PiPup and Android TV (ADB) players. Each TV's other players (its Plex player,
+  Android TV Remote and Google Cast) are matched by area, else by name.
+- **Each TV's Plex Home user** is matched by name ("Living Room TV" → LivingRoom), so every room gets its own
+  Continue Watching and watched marks.
+- **Coming Soon and the Calendar** read Sonarr and Radarr directly through Home Assistant's own Sonarr / Radarr
+  integrations. Plex Center reuses their address and API key, so there's nothing to type and no extra sensors or
+  integrations to install. Existing upcoming-media sensors also work as a Coming Soon source.
+- **Easy AV Control rooms** are found by the activity that uses the TV, else the TV's area (when
+  [Easy AV Control](https://github.com/Ltek/easy-av-control) is installed; recommended for complex systems and home
+  theaters).
+- **Find new TVs** (Plex Center → Configure) adds ones you set up later, and shows each TV's Plex Home user and
+  players. Everything else is in the card's visual editor.
+
+A new card fits the screen it's on with no settings: phones get every control in a bottom bar, large screens get one
+header row.
+
+---
+
+## 🎥 What you get
+
+- **Home:** Watching now on every TV, Continue watching, Next episode, Recently Added, Coming Soon and Plex's own
+  rows. Each row has its own look (posters, fanart, banners), per screen type.
+- **Library pages** with search, filters (unwatched, genre, decade, rating, under 2 h), sorting, a jump bar and
+  **Surprise me**.
+- **Details** for movies, shows and episodes: ratings, 4K / Atmos badges, cast, seasons and episodes, Trailer, Mark
+  watched, and **Play on** any TV.
+- **Now playing:** artwork, progress, ends-at time, skip and seek, volume, power, Move to another TV, and Skip intro /
+  Skip credits from Plex's markers. Other apps show their poster or the TV's own screen.
+- **Showtime Remote:** a full-screen remote made for a dark room, with lighting buttons, sleep timer and Demos.
+- **Calendar** from Sonarr and Radarr: episodes, and movies in cinemas, digital and on Blu-ray.
+- **Tablet and phone layouts**, each set up separately: header or bottom bar, a one-button page menu, and controls
+  where your thumb is.
+
+---
+
+## 🔧 It handles the hard parts
+
+- **Turns the room on first.** Play while the theater is off asks "Power on and play?", starts your Easy AV Control
+  activity (or your own Room power entity), waits for the picture, then plays. Trailers too.
+- **Resume after the TV was turned off.** Plex keeps a paused session after a TV goes off. Plex Center reads the TV's
+  real power state, remembers what was playing and offers Resume.
+- **Seeks that land.** Where the Plex app takes no seek command, Plex Center presses Fast forward / Rewind in rounds,
+  reading the position from the Plex server after each, until it's within one press.
+- **Per-TV routing.** Each command goes through what works on that TV: PiPup, ADB, the Android TV Remote or Plex's
+  own remote control, with a fallback when one doesn't respond.
+- **Automations:** events and scenes at the credits and the intro, a credits-started event, and actions for play,
+  control, resume, room power and demos.
+- **Demos:** play trimmed clips one by one or straight through to show off a theater, each paused just before its end
+  so Plex's "up next" never shows.
+- **Its own log** of what it did (each Play with its steps and times, room power, timers, errors), in the card.
+- **Open screens stay current.** A phone left in the background picks up new versions and settings when it wakes up.
+
+---
+
+## 🧩 What you need
 
 | Part | Used for |
 |---|---|
 | **[Plex](https://www.home-assistant.io/integrations/plex/)** integration | the Plex server (Plex Center uses its connection) |
 | **[PiPup](https://github.com/mhoogenbosch/PiPup)** app 0.32+ on the TV, with **[ha-pipup](https://github.com/mhoogenbosch/ha-pipup)** 1.32+ | playing on Android / Google TVs, pause, seek, Stop, Home (recommended) |
-| or the **[Android TV (ADB)](https://www.home-assistant.io/integrations/androidtv/)** integration | the same without PiPup (no exact seek) |
+| or the **[Android TV (ADB)](https://www.home-assistant.io/integrations/androidtv/)** integration | the same without PiPup |
 | optional: **[Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/)** integration | the TV's power state, and turning it on and off (found automatically) |
 | optional: **[Google Cast](https://www.home-assistant.io/integrations/cast/)** integration | what other apps play, when PiPup and ADB don't say (found automatically) |
+| optional: **[Sonarr](https://www.home-assistant.io/integrations/sonarr/)** / **[Radarr](https://www.home-assistant.io/integrations/radarr/)** integrations | Coming Soon and the **Calendar** (upcoming episodes; movies in cinemas, digital, Blu-ray). Plex Center reuses their address and API key; the key stays in Home Assistant |
+| optional: **[Easy AV Control (Ltek)](https://github.com/Ltek/easy-av-control)** | powering the room on before playing, and its activities in the card. Recommended for complex AV systems |
 | optional: Plex Web / Plex HTPC | played on directly through Plex's own remote control |
-| optional: **upcoming-media sensors** (Radarr / Sonarr) | the *Coming Soon* sections, found automatically |
-| optional: **[Sonarr](https://www.home-assistant.io/integrations/sonarr/)** / **[Radarr](https://www.home-assistant.io/integrations/radarr/)** integrations | the **Calendar** page (upcoming episodes; movies in cinemas, digital, Blu-ray). Plex Center reuses their address and API key; the key stays in Home Assistant |
 
 **PiPup setup:** on each TV, turn on media session access and allow clicks in Plex (ha-pipup's gear icon →
 *Advanced install*, or `install.sh --media --click com.plexapp.android <tv-ip>`).
@@ -57,23 +201,9 @@ Added and Coming Soon, with the Now playing panel.
 Plex Center opens the server as that user, so each room has its own Continue Watching and watched marks. A TV
 signed in as the owner uses the owner's view.
 
-## Set up
+---
 
-1. Install **Plex Center** from HACS (category *Integration*) and restart Home Assistant.
-2. **Settings → Devices & services → Add integration → Plex Center.** Pick your Plex server if you have several.
-   Your TVs are found automatically.
-3. Check them under **Plex Center → Configure**: each TV's Plex Home user and players. *Find new TVs* adds ones
-   set up later.
-4. Add the card to a dashboard:
-
-```yaml
-type: custom:plex-center-card
-```
-
-Everything else is in the card's editor: which TVs it offers, the TV picker (buttons, dropdown or hidden),
-libraries, Home rows, the Calendar, now-playing views (Watching now, side panel), screens, controls layout and look.
-
-## Actions
+## 🧰 Actions
 
 ```yaml
 action: plex_center.play
@@ -122,7 +252,32 @@ data:
 response_variable: found            # found.results: [{key, type, title, year, watched, show, season, episode, library, ...}]
 ```
 
-## Intros and credits
+```yaml
+action: plex_center.sleep_timer
+data:
+  tv: Theater
+  minutes: 60          # 0 = no time limit
+  after: true          # or: turn off when what's playing ends
+```
+
+```yaml
+action: plex_center.room_power
+data:
+  tv: Theater
+  "on": true           # the TV's own Room power entity (an Easy AV Control room uses that integration's actions)
+```
+
+```yaml
+action: plex_center.position       # returns where playback is: use response_variable
+data:
+  tv: Theater
+response_variable: pos             # pos.position (seconds), pos.state, pos.source (server or player)
+```
+
+`plex_center.control` with `action: seek` also returns the seek's result (`target`, `landed`, `rounds`, `took_s`) when
+called with `response_variable`.
+
+## 🎬 Intros and credits
 
 Plex Center reads Plex's intro and credits markers for what plays on each TV (once per title). Now playing shows
 **Skip intro** during an intro, and **Skip credits** during credits that come before the end. Up next shows from the
@@ -144,7 +299,7 @@ actions:
       entity_id: scene.theater_lights_up
 ```
 
-## Demos (show off the theater)
+## 🍿 Demos (show off the theater)
 
 A library of short, already-trimmed clips (by default the Plex library **Demos**, type Other Videos) that plays clip
 by clip or straight through. Each clip is paused (or stopped) just before its end, so Plex's "up next" screen never
@@ -203,7 +358,7 @@ They follow changes made in the Demo builder at once, and changes made in Plex i
 `plex_center.demo_status` (with `response_variable`) returns what the demo on a TV is doing: `state`, `index`,
 `total`, `label`, `ends_at`, and `timing` (where the last clip was paused against where it aimed).
 
-## Easy AV Control (power the room on and off)
+## 🔌 Easy AV Control (power the room on and off)
 
 The Showtime Remote can have a **System power** button (card editor → Showtime Remote → Buttons → System power: at
 the top or in the bottom row; off by default). Hold it 3 s to turn the TV's room on and 5 s to turn it off, the
@@ -228,7 +383,7 @@ a room in the TV's area. TV settings → *Easy AV Control → Room* shows what i
   one, `start_room: false` skips it). Switch it off per TV in TV settings; a TV with its own Room power / status
   entities keeps using those.
 
-## Rooms with several devices (a theater)
+## 🏠 Rooms with several devices (a theater)
 
 A TV can have a **Room power** entity and a **Room status** entity (in the TV's settings). Plex Center doesn't
 know your devices: your own automation or script turns them on and off and checks them.
@@ -259,7 +414,7 @@ template:
           {{ is_state('media_player.theater_shield', 'on') and is_state('media_player.jvc_projector', 'on') }}
 ```
 
-## Notes
+## 📝 Notes
 
 - **Other apps** (HBO Max, Prime Video …) show their poster when Plex Center can find the title, else the TV's
   screen capture (PiPup's when it works, else ADB's), else the app's logo or its name. Protected video (Prime
