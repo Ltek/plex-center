@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.14.212
+// Version: v2026.12.15.213
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,11 +12,18 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.14.212';
+const BUILD_NUMBER = 'v2026.12.15.213';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
 const PHONE_MAX_W = 600;           // auto layout: narrower than this is the phone layout
+/** A phone, whichever way it's held: a touch screen whose short side is under 500 px (auto layout: phone in landscape too). */
+function isPhoneDevice() {
+  try {
+    const sw = globalThis.screen?.width || 0, sh = globalThis.screen?.height || 0;
+    return !!sw && !!sh && Math.min(sw, sh) < 500 && !!globalThis.matchMedia?.('(pointer: coarse)')?.matches;
+  } catch { return false; }
+}
 const PAGE = 60;                   // items per page
 const REFRESH_MS = 60 * 1000;      // config / hubs refresh
 const SESSIONS_MS = 15 * 1000;     // Watching now refresh
@@ -233,13 +240,16 @@ const DEFAULT_HEADER = [
   { id: 'tvs', section: 'library', row: 2, align: 'left' }, { id: 'activity', section: 'library', row: 2, align: 'left' },
   { id: 'achips', section: 'library', row: 3, align: 'left', hidden: true },
   { id: 'watchchip', section: 'library', row: 1, align: 'right', hidden: true }, { id: 'remote', section: 'library', row: 1, align: 'right', hidden: true }];
+/** Phones (2026.12.15): every control in a bar fixed to the bottom of the screen, in thumb reach. */
 const DEFAULT_HEADER_PHONE = [
-  { id: 'title', section: 'library', row: 1, align: 'left', hidden: true }, { id: 'tabs', section: 'library', row: 1, align: 'left' },
-  { id: 'search', section: 'library', row: 1, align: 'right' }, { id: 'surprise', section: 'library', row: 1, align: 'right' },
+  { id: 'title', section: 'library', row: 1, align: 'left', hidden: true },
+  { id: 'achips', section: 'footer', row: 1, align: 'left' },
+  { id: 'tvs', section: 'footer', row: 2, align: 'left' }, { id: 'activity', section: 'footer', row: 2, align: 'left', style: 'icon' },
+  { id: 'tabs', section: 'footer', row: 2, align: 'center' },
+  { id: 'search', section: 'footer', row: 2, align: 'right' }, { id: 'surprise', section: 'footer', row: 2, align: 'right' },
+  { id: 'filterbtn', section: 'footer', row: 2, align: 'right', style: 'icon' },
   ...['watched', 'genre', 'decade', 'rating', 'length', 'sort', 'view'].map((id) => ({ id, section: 'popover', row: 1, align: 'right' })),
-  { id: 'filterbtn', section: 'library', row: 1, align: 'right' }, { id: 'tvs', section: 'library', row: 1, align: 'right' },
-  { id: 'activity', section: 'library', row: 1, align: 'right' },
-  { id: 'achips', section: 'library', row: 2, align: 'left', hidden: true }, { id: 'watchchip', section: 'library', row: 1, align: 'right', hidden: true },
+  { id: 'watchchip', section: 'library', row: 1, align: 'right', hidden: true },
   { id: 'remote', section: 'library', row: 1, align: 'right', hidden: true }];
 const ALIGNS = ['left', 'center', 'right'];
 const PLACES = ['library', 'player', 'footer', 'popover'];
@@ -266,11 +276,11 @@ const SCREENS = [['tablet_landscape', 'Tablet / computer: landscape'], ['tablet_
   ['phone_portrait', 'Phone: portrait'], ['phone_landscape', 'Phone: landscape']];
 const SCREEN_SETTINGS = {
   tablet: { scale: 100, view: 'grid', search: 'field', tvs: 'chips', tabs: 'tabs', filters: 'layout', header: 'main', hide: false, swipe: false, now_playing: 'panel', footer_sticky: false },
-  phone: { scale: 100, view: 'grid', search: 'icon', tvs: 'button', tabs: 'tabs', filters: 'popover', header: 'one_row', hide: true, swipe: false, now_playing: 'off', footer_sticky: true },
+  phone: { scale: 100, view: 'grid', search: 'icon', tvs: 'button', tabs: 'single', filters: 'popover', header: 'one_row', hide: true, swipe: false, now_playing: 'off', footer_sticky: true },
 };
 const SCREEN_ACROSS = { tablet_landscape: 6, tablet_portrait: 4, phone_portrait: 3, phone_landscape: 5 };
 const SCREEN_DEFAULTS = Object.fromEntries(SCREENS.flatMap(([sc]) => Object.entries({ ...SCREEN_SETTINGS[sc.split('_')[0]], across: SCREEN_ACROSS[sc],
-  ...(sc === 'phone_portrait' ? { tabs: 'chip' } : {}) }).map(([k, v]) => [`${sc}_${k}`, v])));
+}).map(([k, v]) => [`${sc}_${k}`, v])));
 
 // ---------------------------------------------------------------------------------------------------- item look
 /** Kinds of item, each with its own look per screen type (Appearance → Rows; the Calendar's in its panel for now). */
@@ -290,19 +300,29 @@ const lookBase = (kind) => (kind === 'calendar' ? LOOK_BASE : { ...LOOK_BASE, bo
 const FAN_LOOK = { text_bg: 'none', title_px: 17, info_px: 14, when_px: 14, meta_px: 14, extra_px: 14 };
 const FAN_SEC = { size: 87, list_w: 4000, flag_style: 'labels' };
 const fanKind = (id) => /^(soon|recent|next|continue)(-\d+)?$/.test(String(id));
+/** On phones, Continue watching, Recently Added and Coming Soon are fanart cards by default (2 across, shorter):
+ *  about twice the titles on a screen as tall posters. Next Episode and the library keep posters. */
+const PHONE_FAN = (id) => /^(soon|recent|continue)(-\d+)?$/.test(String(id));
+const PHONE_FAN_LOOK = { title_px: 14, info_px: 12, when_px: 12, meta_px: 11, extra_px: 11 };
+/** The picture a kind shows when the card doesn't say: fanart on phones (above), else the card's image style. */
+function defImage(c, kind, screen = c._screen) {
+  const st = cfg(c, 'image_style');
+  if (c.image_style === undefined && String(screen || '').startsWith('phone') && PHONE_FAN(kind)) return 'fanart';
+  return st === 'fanart' ? 'fanart' : 'poster';
+}
 /** A look setting's default for a kind on a screen (what it is when the card doesn't set it): the editor stores
  *  a value only when it differs, so turning a setting off sticks even where the default is on. */
 function lookDefault(c, kind, screen, f) {
-  if (f === 'image') return lookBase(kind)[f];
+  if (f === 'image') return kind === 'calendar' ? lookBase(kind)[f] : defImage(c, kind, screen);
   const k = `${kind}:${screen}`, own = c.looks?.[k] || {};
   return lookFor({ ...c, looks: { ...(c.looks || {}), [k]: own.image ? { image: own.image } : {} } }, kind, screen)[f];
 }
 /** The look of a kind on a screen: built-in defaults with the card's values on top. */
 function lookFor(c, kind, screen) {
   const own = (c.looks || {})[`${kind}:${screen}`] || {};
-  const out = { ...lookBase(kind), ...(kind === 'calendar' ? {} : { image: cfg(c, 'image_style') === 'fanart' ? 'fanart' : 'poster' }) };
+  const out = { ...lookBase(kind), ...(kind === 'calendar' ? {} : { image: defImage(c, kind, screen) }) };
   const secImg = c.sec_styles?.[`${kind}:${screen}`]?.image;
-  if (fanKind(kind) && ['fanart', 'fade'].includes(own.image || secImg || out.image)) Object.assign(out, FAN_LOOK);
+  if (fanKind(kind) && ['fanart', 'fade'].includes(own.image || secImg || out.image)) Object.assign(out, FAN_LOOK, String(screen).startsWith('phone') ? PHONE_FAN_LOOK : {});
   for (const k of LOOK_KEYS) if (own[k] !== undefined && own[k] !== '') out[k] = own[k];
   return out;
 }
@@ -1073,14 +1093,19 @@ function cleanSecStyle(o) {
   return out;
 }
 /** One resolver for a section: its own setting, else the card's. */
+/** A Home section's width when the card doesn't say: on a large landscape screen Continue watching, Next Episode,
+ *  Recently Added and Coming Soon share a row two by two (half as tall, no empty half-row); else the full width. */
+function secWidthDef(c, id) {
+  return (c._screen || 'tablet_landscape') === 'tablet_landscape' && /^(continue|next|recent|soon)$/.test(String(id)) ? 50 : 100;
+}
 function secStyle(c, id) {
   const s = { ...((c.home_style || {})[id] || {}), ...((c.sec_styles || {})[`${id}:${c._screen || 'tablet_landscape'}`] || {}) };
   const type = secType(c, id) || 'sensor';
   const collapsible = !!s.collapsible;
   const own0 = lookOwn(c, id), lkImg = own0.image;
-  const image = (lkImg === 'fade' ? 'fanart' : lkImg) || s.image || cfg(c, 'image_style');
+  const image = (lkImg === 'fade' ? 'fanart' : lkImg) || s.image || defImage(c, String(id));
   const fanDef = fanKind(id) && image === 'fanart';   // any content section with fanart or a fade: the same defaults everywhere
-  const own = fanDef ? { ...FAN_LOOK, ...own0 } : own0;
+  const own = fanDef ? { ...FAN_LOOK, ...(String(c._screen || '').startsWith('phone') ? PHONE_FAN_LOOK : {}), ...own0 } : own0;
   const listFan = fanDef && (s.layout || 'row') === 'list';
   const wide = (s.layout || 'row') === 'row' && image === 'fanart';
   // Cycle: the header chip turns the section's auto-rotate on / off; Cycle content says how (scroll or fade)
@@ -1099,7 +1124,7 @@ function secStyle(c, id) {
     flag: s.flag ?? cfg(c, 'flag'), flag_style: s.flag_style || (fanDef ? FAN_SEC.flag_style : 'corner'),
     // Size (% of the automatic size): its own, else every section's on this screen, else a fanart list's default
     size: (() => { const v = Number(s.size ?? c[`home_size_${c._screen || 'tablet_landscape'}`]) || (listFan ? FAN_SEC.size : 0); return v ? Math.max(50, Math.min(150, v)) : undefined; })(),
-    width: Math.max(10, Math.min(100, Number(s.width) || 100)),
+    width: Math.max(10, Math.min(100, Number(s.width) || secWidthDef(c, id))),
     banner: bannerOk(c, id) && (s.layout || (id === 'continue' && !c._phone_layout ? 'banner' : 'row')) === 'banner',
     get item_h() { return this.size === undefined ? undefined : this.banner ? Math.round(260 * this.size / 100) : (s.layout || 'row') === 'list' ? Math.round(150 * this.size / 100) : undefined; }, flag_items: Array.isArray(s.flag_items) ? s.flag_items : FACTS.map(([f]) => f),
     flag_px: Math.max(12, Math.min(40, Number(s.flag_px) || 20)), flag_bottom: Array.isArray(s.flag_bottom) ? s.flag_bottom : [], flag_pos: s.flag_pos || 'top',
@@ -1308,7 +1333,7 @@ function effectiveConfig(c, phone, portrait = isPortrait()) {
 /** Per-card custom properties (never written into the stylesheet). */
 function cardVars(c) {
   const across = Math.max(1, Math.min(12, Number(c.across ?? cfg(c, 'across')) || 6));
-  const v = [`--plc-across:${across}`, `--plc-across-fan:${Math.max(1, Math.round(across / 2))}`, `--plc-scale:${Math.max(0.5, Math.min(2, (Number(cfg(c, 'scale')) || 100) / 100))}`, `--plc-poster-w:${Number(cfg(c, 'poster_width')) || 130}px`, `--plc-radius:${Number(cfg(c, 'corner_radius'))}px`,
+  const v = [`--plc-across:${across}`, `--plc-across-fan:${c._screen === 'phone_landscape' ? Math.max(2, across - 1) : Math.max(1, Math.round(across / 2))}`, `--plc-scale:${Math.max(0.5, Math.min(2, (Number(cfg(c, 'scale')) || 100) / 100))}`, `--plc-poster-w:${Number(cfg(c, 'poster_width')) || 130}px`, `--plc-radius:${Number(cfg(c, 'corner_radius'))}px`,
     `--plc-title-px:${Number(cfg(c, 'title_size'))}px`, `--plc-line-px:${Number(cfg(c, 'line_size'))}px`,
     `--plc-head-px:${Number(cfg(c, 'header_size'))}px`, `--plc-sec-px:${Number(cfg(c, 'section_size'))}px`, `--plc-pad:${Number(cfg(c, 'card_padding'))}px`,
     `--plc-offset:${Number(cfg(c, 'screen_offset'))}px`, `--plc-search-w:${Number(cfg(c, 'search_width'))}px`];
@@ -1872,6 +1897,7 @@ const CARD_CSS = `
   display: flex; align-items: center; justify-content: center; }
 .plc-watched ha-icon { --mdc-icon-size: 16px; }
 .plc-watch { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.plc.phone .plc-watch > .plc-sess:only-child { flex: 1 1 auto; }   /* a lone Watching now card fills the phone's width */
 .plc-sess { flex: 0 0 260px; display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px; padding: 8px; border-radius: 12px; background: var(--plc-bg2); }
 .plc-sess.tap { position: relative; border: 1px solid transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; padding-right: 34px; }
 .plc-sess.tap:hover, .plc-sess.tap:focus-visible { border-color: var(--plc-a); outline: none; }
@@ -3156,7 +3182,7 @@ class PlexCenterCard extends HTMLElement {
     const want = cfg(raw, 'layout');
     const w = this.offsetWidth || this._root?.offsetWidth || 1000;
     const pv = this._inPreview() && PREVIEW.screen;   // the editor's preview: the screen type being edited
-    const phone = pv ? pv.startsWith('phone') : want === 'phone' || (want === 'auto' && w > 0 && w < PHONE_MAX_W);
+    const phone = pv ? pv.startsWith('phone') : want === 'phone' || (want === 'auto' && ((w > 0 && w < PHONE_MAX_W) || isPhoneDevice()));
     if (!this._root) return;
     const portrait = pv ? pv.endsWith('portrait') : isPortrait();
     const sig = screenOf(phone, portrait), fit = this._c?._fit;
@@ -7247,7 +7273,7 @@ class PlexCenterCardEditor extends HTMLElement {
         <p class="plce-hint">Dropdown and Icon button open a menu of the TVs. Hidden: always the default TV. What the picker shows, and the default TV, are in <b>Global defaults</b>.</p>
         <p class="plce-hint">Now playing (the side panel) has its own panel.</p></div>`;
     };
-    return `${this._select('layout', 'Device type', [['auto', `Automatic (phone when the card is narrower than ${PHONE_MAX_W}px)`], ['tablet', 'Always tablet / computer'], ['phone', 'Always phone']])}
+    return `${this._select('layout', 'Device type', [['auto', `Automatic (phone on a phone, either way up, or when the card is narrower than ${PHONE_MAX_W}px)`], ['tablet', 'Always tablet / computer'], ['phone', 'Always phone']])}
       <p class="plce-hint">Portrait or landscape follows the screen. Each screen type has its own settings; the card uses the one that matches, and the preview shows the one being edited at its real size. How each section looks is set in its own panel.</p>
       ${this._scrChips()}
       <div class="plce-row"><button class="plce-chip reset" data-scrreset title="Reset everything for this screen type"><ha-icon icon="mdi:restore"></ha-icon>Reset this screen type</button></div>

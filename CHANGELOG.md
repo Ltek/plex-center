@@ -1,5 +1,18 @@
 # Changelog
 
+## v2026.12.15.213
+
+Card only: reload the browser / app, no restart.
+
+**A new card fits every screen without any settings.** Only the defaults changed: anything a card already sets stays as it is.
+
+- **Phones** (portrait and landscape):
+  - Every control is in a bar fixed to the bottom of the screen, in thumb reach: the TV picker, Activity (icon), the page menu as one button that opens the others, Search, Surprise me and Filters (icon). No header at the top.
+  - Continue watching, Recently Added and Coming Soon are fanart cards, 2 across (4 in landscape), with smaller text: about twice the titles on a screen. Next Episode and the library keep posters.
+  - A lone Watching now card fills the width.
+  - Automatic Device type now also picks the phone layout on a phone held sideways (a touch screen whose short side is under 500 px), not only when the card is narrower than 600 px.
+- **Large landscape screens:** Continue watching and Next Episode share a row, and so do Recently Added and Coming Soon (half the width each), so posters are half as tall and a short row leaves no empty half-row. A row with only one of them gives it the whole width.
+
 ## v2026.12.14.212
 
 Card only: reload the browser / app, no restart.
