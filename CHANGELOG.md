@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.15.214
+
+Card only: reload the page, no restart needed.
+
+- Large screens: the header is one row. Search and Surprise me on the left, the page menu in the middle, the TVs on the right. A library's filters go on a second row. The title is hidden.
+- Portrait tablets keep the page menu and search on the first row and the TVs on the second, without the title.
+- Phones: the bottom bar spans the whole screen, edge to edge, and shows the TV picker as a chip with the TV's name.
+
 ## v2026.12.15.213
 
 Card only: reload the browser / app, no restart.

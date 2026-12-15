@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.15.213
+// Version: v2026.12.15.214
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.15.213';
+const BUILD_NUMBER = 'v2026.12.15.214';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -233,8 +233,19 @@ const ITEM_STYLES = { watched: [['buttons', 'All | Unwatched buttons'], ['chip',
   genre: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']], decade: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']],
   rating: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']], sort: [['chip', 'A chip with a menu'], ['dropdown', 'A dropdown']],
   activity: [['both', 'Icon and label'], ['icon', 'Icon only'], ['label', 'Label only']], filterbtn: [['chip', 'A chip with the word Filters'], ['icon', 'Icon only']] };
+/** Large screens (2026.12.15): search and Surprise me left, the page menu in the middle, the TVs on the right, all on
+ *  the first row; a library's filters on the second. No title. */
 const DEFAULT_HEADER = [
-  { id: 'title', section: 'library', row: 1, align: 'left' }, { id: 'tabs', section: 'library', row: 1, align: 'left' },
+  { id: 'title', section: 'library', row: 1, align: 'left', hidden: true },
+  { id: 'search', section: 'library', row: 1, align: 'left' }, { id: 'surprise', section: 'library', row: 1, align: 'left' },
+  { id: 'tabs', section: 'library', row: 1, align: 'center' },
+  { id: 'tvs', section: 'library', row: 1, align: 'right' }, { id: 'activity', section: 'library', row: 1, align: 'right' },
+  ...['watched', 'genre', 'decade', 'rating', 'length', 'sort', 'view', 'filterbtn'].map((id) => ({ id, section: 'library', row: 2, align: 'left' })),
+  { id: 'achips', section: 'library', row: 3, align: 'left', hidden: true },
+  { id: 'watchchip', section: 'library', row: 1, align: 'right', hidden: true }, { id: 'remote', section: 'library', row: 1, align: 'right', hidden: true }];
+/** Portrait tablets: too narrow for that first row; the page menu and search, then the TVs. No title. */
+const DEFAULT_HEADER_TP = [
+  { id: 'title', section: 'library', row: 1, align: 'left', hidden: true }, { id: 'tabs', section: 'library', row: 1, align: 'left' },
   { id: 'search', section: 'library', row: 1, align: 'right' }, { id: 'surprise', section: 'library', row: 1, align: 'right' },
   ...['watched', 'genre', 'decade', 'rating', 'length', 'sort', 'view', 'filterbtn'].map((id) => ({ id, section: 'library', row: 1, align: 'right' })),
   { id: 'tvs', section: 'library', row: 2, align: 'left' }, { id: 'activity', section: 'library', row: 2, align: 'left' },
@@ -276,7 +287,7 @@ const SCREENS = [['tablet_landscape', 'Tablet / computer: landscape'], ['tablet_
   ['phone_portrait', 'Phone: portrait'], ['phone_landscape', 'Phone: landscape']];
 const SCREEN_SETTINGS = {
   tablet: { scale: 100, view: 'grid', search: 'field', tvs: 'chips', tabs: 'tabs', filters: 'layout', header: 'main', hide: false, swipe: false, now_playing: 'panel', footer_sticky: false },
-  phone: { scale: 100, view: 'grid', search: 'icon', tvs: 'button', tabs: 'single', filters: 'popover', header: 'one_row', hide: true, swipe: false, now_playing: 'off', footer_sticky: true },
+  phone: { scale: 100, view: 'grid', search: 'icon', tvs: 'chip', tabs: 'single', filters: 'popover', header: 'one_row', hide: true, swipe: false, now_playing: 'off', footer_sticky: true },
 };
 const SCREEN_ACROSS = { tablet_landscape: 6, tablet_portrait: 4, phone_portrait: 3, phone_landscape: 5 };
 const SCREEN_DEFAULTS = Object.fromEntries(SCREENS.flatMap(([sc]) => Object.entries({ ...SCREEN_SETTINGS[sc.split('_')[0]], across: SCREEN_ACROSS[sc],
@@ -1007,12 +1018,13 @@ function layoutKeyFor(c, screen) {
   if (k.startsWith('lay:')) return c.layouts?.[k.slice(4)] ? k : 'main';
   return k === 'one_row' ? 'one_row' : 'main';
 }
-function headerLayout(c, screen = null) { return layoutItems(c, layoutKeyFor(c, screen)); }
+function headerLayout(c, screen = null) { return layoutItems(c, layoutKeyFor(c, screen), screen); }
 /** The items of a controls layout, complete and in order (missing items added from its defaults). */
-function layoutItems(c, key = 'main') {
+function layoutItems(c, key = 'main', screen = null) {
   const saved = String(key).startsWith('lay:') ? c.layouts?.[String(key).slice(4)] : null;
   const list = saved ? saved.items : key === 'one_row' ? null : c.header;
-  const defs = key === 'one_row' || saved?.base === 'compact' ? DEFAULT_HEADER_PHONE : DEFAULT_HEADER;
+  const defs = key === 'one_row' || saved?.base === 'compact' ? DEFAULT_HEADER_PHONE
+    : key === 'main' && screen === 'tablet_portrait' && !Array.isArray(c.header) ? DEFAULT_HEADER_TP : DEFAULT_HEADER;
   const known = new Set(HEADER_ITEMS.map(([id]) => id));
   const seen = new Set();
   const out = [];
@@ -3715,8 +3727,10 @@ class PlexCenterCard extends HTMLElement {
     const fix = !!f && !!this._phone && !this._inPreview?.();
     r?.classList.toggle('bnavfix', fix);
     if (!fix) { if (this._portal) this._unportal(); return; }
-    const b = this.getBoundingClientRect?.(), z = Math.max(0.5, Math.min(2, (Number(cfg(this._c, 'scale')) || 100) / 100));   // the card's zoom scales these too
-    if (b && b.width) { r.style.setProperty('--plc-bnav-l', `${Math.round(b.left / z)}px`); r.style.setProperty('--plc-bnav-w', `${Math.round(b.width / z)}px`); }
+    const z = Math.max(0.5, Math.min(2, (Number(cfg(this._c, 'scale')) || 100) / 100));   // the card's zoom scales these too
+    const W = (typeof window !== 'undefined' && window.innerWidth) || 0, b = this.getBoundingClientRect?.();
+    if (W && isPhoneDevice()) { r.style.setProperty('--plc-bnav-l', '0px'); r.style.setProperty('--plc-bnav-w', `${Math.round(W / z)}px`); }   // a phone: edge to edge
+    else if (b && b.width) { r.style.setProperty('--plc-bnav-l', `${Math.round(b.left / z)}px`); r.style.setProperty('--plc-bnav-w', `${Math.round(b.width / z)}px`); }   // a narrow card on a big screen: the card's width
     r.style.setProperty('--plc-bnav-h', `${Math.round(f.offsetHeight || 64)}px`);
     if (this._portal) { this._portalSync(); return; }
     // Home Assistant's sections (container queries) make an element around the card the box that "fixed" is fixed to,
