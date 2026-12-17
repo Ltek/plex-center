@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "plex_center"
-VERSION = "2026.12.17.215"
+VERSION = "2026.12.17.216"
 
 CONF_SERVER_ID = "server_id"
 CONF_TVS = "tvs"
@@ -41,4 +41,5 @@ BTN_RESTART = "action-button-watchFromStart"
 PREVIEW_MAX_S = 60          # Plex plays a 30 s preview on a title page
 
 CARD_URL = "/plex_center/plex-center-card.js"
+EDITOR_URL = "/plex_center/plex-center-editor.js"   # the card's editor, loaded by the card when a card is edited
 LOCAL_CARD_URL = "/local/plex_center/plex-center-card.js"   # a copy in www: served from HA's start, before Plex Center loads

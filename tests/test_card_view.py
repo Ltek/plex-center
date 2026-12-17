@@ -52,3 +52,19 @@ async def test_card_view_gzip(hass, hass_client_no_auth):
     assert "Content-Encoding" not in r2.headers and len(await r2.read()) == len(card_file(JS)[0])
     r3 = await client.get("/plex_center/plex-center-card.js", headers={"Accept-Encoding": "gzip", "If-None-Match": r.headers["ETag"]})
     assert r3.status == 304
+
+
+async def test_editor_view(hass, hass_client_no_auth):
+    """The editor is served next to the card, the same way (no-cache, ETag, gzip)."""
+    from homeassistant.setup import async_setup_component
+
+    from custom_components.plex_center.card_view import PlexEditorView
+
+    ed = JS.with_name("plex-center-editor.js")
+    assert await async_setup_component(hass, "http", {})
+    hass.http.register_view(PlexEditorView(ed))
+    client = await hass_client_no_auth()
+    r = await client.get("/plex_center/plex-center-editor.js?v=x", headers={"Accept-Encoding": "gzip"})
+    assert r.status == 200 and r.headers["Cache-Control"] == "no-cache" and r.headers.get("Content-Encoding") == "gzip"
+    assert (await r.read()) == ed.read_bytes()
+    assert card_file(ed)[2] == card_file(JS)[2], "the editor is the same build as the card"

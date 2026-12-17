@@ -17,7 +17,7 @@ from aiohttp import web
 
 from homeassistant.components.http import HomeAssistantView
 
-from .const import CARD_URL
+from .const import CARD_URL, EDITOR_URL
 
 _VERSION_RE = re.compile(rb"^// Version: (v[0-9.]+)", re.M)
 _CACHE: dict[str, tuple[float, bytes, str, str]] = {}
@@ -81,3 +81,10 @@ class PlexCardView(HomeAssistantView):
         if gz:
             headers["Content-Encoding"] = "gzip"
         return web.Response(body=body, content_type="application/javascript", charset="utf-8", headers=headers)
+
+
+class PlexEditorView(PlexCardView):
+    """GET the card's editor, plex-center-editor.js (the card loads it from the same folder when a card is edited)."""
+
+    url = EDITOR_URL
+    name = "plex_center:editor"

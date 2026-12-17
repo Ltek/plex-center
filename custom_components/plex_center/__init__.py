@@ -76,10 +76,11 @@ async def _register_card(hass: HomeAssistant) -> None:
     try:
         from homeassistant.components import frontend  # noqa: PLC0415
 
-        from .card_view import PlexCardView  # noqa: PLC0415
+        from .card_view import PlexCardView, PlexEditorView  # noqa: PLC0415
 
         if not data.get("view"):
             hass.http.register_view(PlexCardView(js))
+            hass.http.register_view(PlexEditorView(js.with_name("plex-center-editor.js")))
             data["view"] = True
     except Exception as err:  # noqa: BLE001 - the integration still works without the bundled card
         _LOGGER.warning("Plex Center card not served: %s", err)
@@ -127,19 +128,23 @@ async def async_refresh_card(hass: HomeAssistant) -> None:
 
 
 def copy_to_www(www: str, js: Path) -> bool:
-    """Copy the card to <config>/www/plex_center/ (only when it changed). True when /local serves it now: HA serves
-    www only if the folder was there when it started, so a www made here counts from the next start."""
+    """Copy the card, and its editor next to it, to <config>/www/plex_center/ (only when changed). True when /local
+    serves it now: HA serves www only if the folder was there when it started, so a www made here counts from the next
+    start. The card loads its editor from the folder it came from, so both are always copied together."""
     import os  # noqa: PLC0415
     import shutil  # noqa: PLC0415
 
     served = os.path.isdir(www)
     dst_dir = os.path.join(www, "plex_center")
-    dst = os.path.join(dst_dir, js.name)
     os.makedirs(dst_dir, exist_ok=True)
-    if not os.path.isfile(dst) or Path(dst).read_bytes() != js.read_bytes():
-        tmp = dst + ".tmp"
-        shutil.copyfile(js, tmp)
-        os.replace(tmp, dst)
+    for src in (js.with_name("plex-center-editor.js"), js):   # the editor first: a card that arrives finds it
+        if not src.is_file():
+            continue
+        dst = os.path.join(dst_dir, src.name)
+        if not os.path.isfile(dst) or Path(dst).read_bytes() != src.read_bytes():
+            tmp = dst + ".tmp"
+            shutil.copyfile(src, tmp)
+            os.replace(tmp, dst)
     return served
 
 

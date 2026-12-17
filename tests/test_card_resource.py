@@ -69,6 +69,15 @@ def test_copy_to_www(tmp_path) -> None:
     assert (www / "plex_center" / "plex-center-card.js").read_text() == "// Version: v2\n"
 
 
+def test_copy_to_www_takes_the_editor_too(tmp_path) -> None:
+    js = tmp_path / "plex-center-card.js"
+    js.write_text("// Version: v1\n")
+    (tmp_path / "plex-center-editor.js").write_text("// Version: v1 editor\n")
+    www = tmp_path / "www"
+    copy_to_www(str(www), js)
+    assert (www / "plex_center" / "plex-center-editor.js").read_text() == "// Version: v1 editor\n", "the card finds its editor next to it"
+
+
 async def test_refresh_after_an_update_without_a_restart(hass: Any) -> None:
     """HACS writes the new card in place: the next config request copies it to www and points the resource at it."""
     from custom_components.plex_center import DOMAIN, async_refresh_card

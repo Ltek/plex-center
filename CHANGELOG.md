@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.17.216
+
+Restart Home Assistant once (it now serves the editor too), then reload the page.
+
+- The card's editor is in its own file, `plex-center-editor.js`, loaded only the first time you edit a card. A dashboard that is only viewed downloads and runs 30 % less code: 582 KB instead of 823 KB (157 KB gzipped). In a test, the card started about 20 % sooner (72 → 55 ms; on a 4× slower CPU, 136 → 111 ms).
+- The editor is always the same build as the card: it's loaded with the card's build in its address, from the same place the card came from (Plex Center's own address, or the copy in `www/plex_center/`, which now has both files).
+- Nothing changes in the editor itself.
+
 ## v2026.12.17.215
 
 Restart Home Assistant once (the card is now sent compressed), then reload the page.
