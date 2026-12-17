@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.17.217
+
+Card only: reload the page (with v2026.12.17.216's restart done).
+
+- Phones: the TV picker in the bottom bar is the icon only again, as before v2026.12.15.214. Tap it to pick a TV. A card that sets its own TV picker style keeps it.
+
 ## v2026.12.17.216
 
 Restart Home Assistant once (it now serves the editor too), then reload the page.

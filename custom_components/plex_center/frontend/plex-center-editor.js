@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — the card's editor, loaded only when a card is edited
-// Version: v2026.12.17.216
+// Version: v2026.12.17.217
 //
 // Split from plex-center-card.js (2026.12.17) so dashboards don't download and parse it on every load. It uses the
 // card's shared names (globalThis.__plexCenterCore, set by plex-center-card.js) and must be the same build: the card
@@ -7,7 +7,7 @@
 
 const CORE = globalThis.__plexCenterCore;
 if (!CORE) throw new Error('Plex Center editor: load plex-center-card.js first');
-const EDITOR_BUILD = 'v2026.12.17.216';
+const EDITOR_BUILD = 'v2026.12.17.217';
 if (CORE.BUILD_NUMBER !== EDITOR_BUILD) console.warn(`Plex Center: the editor is ${EDITOR_BUILD} but the card is ${CORE.BUILD_NUMBER}; reload the page`);
 const {
   BUILD_NUMBER, CARD_TAG, COLOR_DEFS, DEFAULTS, EDITOR_TAG, FACTS, FIELD_SETS, FILTER_IDS, GRAD_DIRS, HEADER_ITEMS,

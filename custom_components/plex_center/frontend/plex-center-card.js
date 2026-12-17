@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.17.216
+// Version: v2026.12.17.217
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, light DOM. The editor is in plex-center-editor.js, loaded only when a card is edited. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.17.216';
+const BUILD_NUMBER = 'v2026.12.17.217';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -287,7 +287,7 @@ const SCREENS = [['tablet_landscape', 'Tablet / computer: landscape'], ['tablet_
   ['phone_portrait', 'Phone: portrait'], ['phone_landscape', 'Phone: landscape']];
 const SCREEN_SETTINGS = {
   tablet: { scale: 100, view: 'grid', search: 'field', tvs: 'chips', tabs: 'tabs', filters: 'layout', header: 'main', hide: false, swipe: false, now_playing: 'panel', footer_sticky: false },
-  phone: { scale: 100, view: 'grid', search: 'icon', tvs: 'chip', tabs: 'single', filters: 'popover', header: 'one_row', hide: true, swipe: false, now_playing: 'off', footer_sticky: true },
+  phone: { scale: 100, view: 'grid', search: 'icon', tvs: 'button', tabs: 'single', filters: 'popover', header: 'one_row', hide: true, swipe: false, now_playing: 'off', footer_sticky: true },
 };
 const SCREEN_ACROSS = { tablet_landscape: 6, tablet_portrait: 4, phone_portrait: 3, phone_landscape: 5 };
 const SCREEN_DEFAULTS = Object.fromEntries(SCREENS.flatMap(([sc]) => Object.entries({ ...SCREEN_SETTINGS[sc.split('_')[0]], across: SCREEN_ACROSS[sc],
