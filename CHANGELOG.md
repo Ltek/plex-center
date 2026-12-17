@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.17.215
+
+Restart Home Assistant once (the card is now sent compressed), then reload the page.
+
+- The card downloads about 4 times smaller: Home Assistant sends it gzipped (823 KB → 214 KB) to every browser that accepts it. The compressed copy is made once per version.
+- Posters and fanart in Home rows, lists, episodes, the Calendar and the Showtime Remote's Demos load when they come within about a screen of view, not all at once. Rows of 30 titles no longer load 30 pictures up front.
+- In the background (another tab, the app in the background, the screen off) the card stops its polling and rotating: Watching now, progress, the room's flow, the remote's clock and sleep timer, and rotating banners. It catches up as soon as the page is shown again.
+- Picture addresses with a quote or bracket in them are escaped properly.
+
 ## v2026.12.15.214
 
 Card only: reload the page, no restart needed.

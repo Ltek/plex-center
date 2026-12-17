@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.15.214
+// Version: v2026.12.17.215
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, single file, light DOM. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.15.214';
+const BUILD_NUMBER = 'v2026.12.17.215';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -2907,8 +2907,10 @@ class PlexCenterCard extends HTMLElement {
       this._orient.addEventListener?.('change', this._onOrient);
     }
     if (this._onAnyScroll) { document.removeEventListener('scroll', this._onAnyScroll, true); document.addEventListener('scroll', this._onAnyScroll, true); }
-    clearInterval(this._tick); this._tick = setInterval(() => this._progress(), 1000);
-    clearInterval(this._poll); this._poll = setInterval(() => this._refresh(), SESSIONS_MS);
+    clearInterval(this._tick); this._tick = setInterval(whenShown(() => this._progress()), 1000);
+    clearInterval(this._poll); this._poll = setInterval(whenShown(() => this._refresh()), SESSIONS_MS);
+    this._onShown ||= () => { if (!pageHidden() && this._built) { this._refresh(); this._progress(); } };   // back from the background: catch up at once
+    document.removeEventListener('visibilitychange', this._onShown); document.addEventListener('visibilitychange', this._onShown);
     if (this._root && !this._ro) this._observeSize();
     // re-attached (dashboards move cards around while loading / resizing): the timers were stopped, so repaint the sections
     if (this._built && this._detached) {
@@ -2932,6 +2934,7 @@ class PlexCenterCard extends HTMLElement {
     if (this._rmVis) { document.removeEventListener('visibilitychange', this._rmVis); this._rmVis = null; }
     if (this._onShot) SHOT_WATCH.delete(this._onShot);
     clearInterval(this._tick); clearInterval(this._poll); this._tick = this._poll = null;
+    if (this._onShown) document.removeEventListener('visibilitychange', this._onShown);
     for (const t of Object.values(this._anim || {})) { clearInterval(t); clearTimeout(t); } this._anim = {}; clearTimeout(this._popTimer);
     if (this._onAnyScroll) document.removeEventListener('scroll', this._onAnyScroll, true);
     this._orient?.removeEventListener?.('change', this._onOrient); this._orient = null;
@@ -3004,6 +3007,11 @@ class PlexCenterCard extends HTMLElement {
         <div class="plc-bnav-slot"></div></div></div>
       <div class="plc-sheet-slot"></div><div class="plc-npfull-slot"></div><div class="plc-remote-slot"></div></div></ha-card>`;
     this._root = this.querySelector('.plc');
+    lazyWatch(this._root);
+    if (typeof MutationObserver === 'function') {   // every render: hand new lazy images to the observer
+      this._lazyMo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) lazyWatch(n); });
+      this._lazyMo.observe(this._root, { childList: true, subtree: true });
+    }
     this._applyLook();
     this._observeSize();
     this._fitWatch();
@@ -3835,8 +3843,8 @@ class PlexCenterCard extends HTMLElement {
     const prog = it.progress ? `<div class="plc-prog"><div style="width:${Math.min(100, Number(it.progress))}%"></div></div>` : '';
     const qp = it.key && ['movie', 'episode', 'show'].includes(it.type) ? `<span class="plc-play" data-qplay="${esc(listId)}|${i}" role="button" title="Play"><ha-icon icon="mdi:play"></ha-icon></span>` : '';
     const ttype = `<ha-icon class="plc-ttype" icon="mdi:${it.type === 'movie' ? 'movie-open' : 'television-classic'}"></ha-icon>`;
-    const bg = art ? (fade && fanart ? '' : ` style="background-image:url('${cssUrl(art)}')"`) : '';
-    const fadeImg = fade && fanart && art ? `<span class="plc-fadeimg" style="background-image:url('${cssUrl(art)}')"></span>` : '';
+    const bg = art ? (fade && fanart ? '' : lazyBg(art)) : '';
+    const fadeImg = fade && fanart && art ? `<span class="plc-fadeimg"${lazyBg(art)}></span>` : '';
     const shade = fanart && !fade ? '<span class="plc-fanshade"></span>' : '';
     return `<button class="plc-tile${sel}" data-open="${esc(listId)}|${i}"><div class="plc-poster${fade && fanart ? ' fade' : ''}"${bg}>${fadeImg}${shade}${art ? '' : esc(it.title)}${flag}${watched}${ttype}${qp}${prog}${fanart ? `<div class="plc-fan-text">${text}</div>` : ''}</div>${fanart ? '' : text}</button>`;
   }
@@ -3847,7 +3855,7 @@ class PlexCenterCard extends HTMLElement {
       it.type === 'show' && it.episodes ? `${it.episodes} episodes` : ''].filter(Boolean).join(' · ');
     const sel = this._v.detail && this._v.detail.list === listId && this._v.detail.i === i ? ' sel' : '';
     const qp = it.key && ['movie', 'episode', 'show'].includes(it.type) ? `<span class="plc-play" data-qplay="${esc(listId)}|${i}" role="button" title="Play"><ha-icon icon="mdi:play"></ha-icon></span>` : '';
-    return `<button class="plc-lrow${sel}" data-open="${esc(listId)}|${i}"><div class="plc-lrow-img"${it.poster ? ` style="background-image:url('${cssUrl(it.poster)}')"` : ''}>${
+    return `<button class="plc-lrow${sel}" data-open="${esc(listId)}|${i}"><div class="plc-lrow-img"${lazyBg(it.poster)}>${
       it.watched ? '<span class="plc-watched" title="Watched"><ha-icon icon="mdi:check"></ha-icon></span>' : ''}${it.progress ? `<div class="plc-prog"><div style="width:${Math.min(100, Number(it.progress))}%"></div></div>` : ''}</div>
       <div class="plc-lrow-txt"><div class="plc-t">${esc(it.show || it.title)}</div>${meta ? `<div class="plc-s">${esc(meta)}</div>` : ''}${it.summary ? `<div class="plc-lrow-sum">${esc(it.summary)}</div>` : ''}</div>${qp}</button>`;
   }
@@ -4371,8 +4379,8 @@ class PlexCenterCard extends HTMLElement {
             else { nh.classList.add('plc-fade', 'out'); void nh.offsetWidth; nextFrame(() => nh.classList.remove('out')); }
           }, ms);
         };
-        if (off) this._anim[AK] = setTimeout(() => { this._anim[AK] = setInterval(step2, period); }, off);
-        else this._anim[AK] = setInterval(step2, period);
+        if (off) this._anim[AK] = setTimeout(() => { this._anim[AK] = setInterval(whenShown(step2), period); }, off);
+        else this._anim[AK] = setInterval(whenShown(step2), period);
       }
     } else this._stopBanner(id);
     if (!items.length) { sec.innerHTML = `<div class="plc-hero${st.item_h !== undefined || st.fit?.lih ? ' fixh' : ''}${st.banner_img === 'top' ? ' top' : ''}"><div class="plc-hero-img"></div><div class="plc-hero-info"><div class="plc-eyebrow">${esc(st.s.title || title)}</div><div class="plc-meta">Nothing here.</div></div></div>`; return; }
@@ -4471,7 +4479,7 @@ class PlexCenterCard extends HTMLElement {
         const img = fan ? (it.art || it.poster) : (it.poster || it.art);
         const lines = it.lines || [];
         const qp = it.key && ['movie', 'episode', 'show'].includes(it.type) ? `<span class="plc-play" data-qplay="${esc(listId)}|${j}" role="button" title="Play"><ha-icon icon="mdi:play"></ha-icon></span>` : '';
-        return `<button class="plc-li${fan ? '' : ' poster'}" data-open="${esc(listId)}|${j}"><div class="plc-li-img"${img ? ` style="background-image:url('${cssUrl(img)}')"` : ''}></div>
+        return `<button class="plc-li${fan ? '' : ' poster'}" data-open="${esc(listId)}|${j}"><div class="plc-li-img"${lazyBg(img)}></div>
           <div class="plc-li-text">${st.look?.fields ? rowFieldsHtml(st.look, rowVals(it, this._c)) : `<div class="plc-t">${esc(lines[0] || it.title)}</div>${lines.slice(1).map((l, n) => (hasText(l) ? `<div class="plc-s l${n + 1}">${esc(l)}</div>` : '')).join('')}`}</div>
           ${flagOn ? flagsHtml(it, st, `${listId}|${j}`) : ''}${qp}</button>`;
       }).join('')}</div>`;
@@ -4518,7 +4526,7 @@ class PlexCenterCard extends HTMLElement {
       };
       nextFrame(fitsAlmost);
       this._anim[id] = setInterval(() => {
-        if (Date.now() < waitUntil) return;
+        if (Date.now() < waitUntil || pageHidden()) return;
         const box = body.querySelector('.plc-row, .plc-list');
         if (!box || paused || !box.isConnected) return;
         if (fitsAlmost()) return;
@@ -4554,8 +4562,8 @@ class PlexCenterCard extends HTMLElement {
           if (nb) { nb.classList.add('out'); void nb.offsetWidth; nextFrame(() => nb.classList.remove('out')); }
         }, st.fade_ms);
       };
-      if (off) this._anim[id] = setTimeout(() => { if (body.isConnected) this._anim[id] = setInterval(tick, period); }, off);
-      else this._anim[id] = setInterval(tick, period);
+      if (off) this._anim[id] = setTimeout(() => { if (body.isConnected) this._anim[id] = setInterval(whenShown(tick), period); }, off);
+      else this._anim[id] = setInterval(whenShown(tick), period);
     }
   }
 
@@ -4631,13 +4639,36 @@ const HOLD_SEL = '[data-play], [data-qplay], [data-qrestart], [data-sheetplay], 
 const HOLDS = [['[data-markall]', 'hold_markall_ms', 'Mark all'], ['[data-mark], [data-cwmark]', 'hold_mark_ms', 'Mark watched'], [HOLD_SEL, 'hold_ms', 'Play']];
 /** Run after the browser has painted (so a CSS transition starts from the state just set). */
 const nextFrame = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => requestAnimationFrame(fn)) : setTimeout(fn, 30));
-/** Start loading the images in some HTML (background-image urls) before it is shown. */
+/** Start loading the images in some HTML (background-image urls, and lazy ones) before it is shown. */
 function preloadImages(html) {
   if (typeof Image === 'undefined') return;
-  for (const m of String(html).matchAll(/url\('([^']+)'\)/g)) { const im = new Image(); im.src = m[1]; }
+  for (const m of String(html).matchAll(/url\('([^']+)'\)|data-bg="([^"]+)"/g)) { const im = new Image(); im.src = m[1] || m[2]; }
+}
+/** True while the page is in the background (another tab, the app in the background, the screen off). */
+const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+/** A timer callback that does nothing while the page is hidden (2026.12.17): no polling or rotating in the background. */
+const whenShown = (fn) => () => { if (!pageHidden()) fn(); };
+const LAZY = { io: null };
+/** A lazy background image (2026.12.17): ` data-bg="…"` instead of an inline style. The card's LAZY observer sets the
+ *  image once the element is within about a screen of view, so rows of 30 titles don't load 30 posters up front. */
+const lazyOk = () => typeof IntersectionObserver === 'function' && typeof MutationObserver === 'function' && !LAZY.off;
+const lazyBg = (u) => (!u ? '' : lazyOk() ? ` data-bg="${cssUrl(u)}"` : ` style="background-image:url('${cssUrl(u)}')"`);
+
+function lazyShow(el) { const u = el.dataset.bg; if (!u) return; el.style.backgroundImage = `url('${u}')`; delete el.dataset.bg; }
+/** Watch every [data-bg] in a subtree. Without IntersectionObserver (old browsers, tests) the image is set at once. */
+function lazyWatch(root) {
+  if (!root?.querySelectorAll) return;
+  const els = root.matches?.('[data-bg]') ? [root, ...root.querySelectorAll('[data-bg]')] : [...root.querySelectorAll('[data-bg]')];
+  if (!els.length) return;
+  if (typeof IntersectionObserver !== 'function' || LAZY.off) { els.forEach(lazyShow); return; }
+  // rootMargin: a screen above and below; scrollMargin (where supported): a screen to the sides inside the
+  // horizontal rows, so the next posters are loaded before they scroll in
+  LAZY.io ||= new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { LAZY.io.unobserve(e.target); lazyShow(e.target); } },
+    { rootMargin: '100% 0px', scrollMargin: '0px 100%' });
+  for (const el of els) LAZY.io.observe(el);
 }
 function sig(node, s, paint) { if (node.dataset.sig === s) return; node.dataset.sig = s; paint(); }
-const cssUrl = (u) => String(u).replace(/['"\\()\s]/g, (c) => encodeURIComponent(c));
+const cssUrl = (u) => String(u).replace(/['"\\()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);   // encodeURIComponent leaves ' ( ) as they are
 
 Object.assign(PlexCenterCard.prototype, {
   // ---- library
@@ -4848,7 +4879,7 @@ Object.assign(PlexCenterCard.prototype, {
     const nextKey = show.next?.key;
     const curKey = this._detailItem?.type === 'episode' ? this._detailItem.key : null;
     list.innerHTML = eps.map((e, i) => `<div class="plc-ep${e.key === nextKey ? ' next' : ''}${e.watched ? ' seen' : ''}${e.key === curKey ? ' cur' : ''}">
-      <button class="plc-ep-img" data-qplay="eps|${i}" data-direct title="${e.offset ? `Resume ${fmtTime(e.offset)}` : 'Play'}"${e.still ? ` style="background-image:url('${cssUrl(e.still)}')"` : ''}>
+      <button class="plc-ep-img" data-qplay="eps|${i}" data-direct title="${e.offset ? `Resume ${fmtTime(e.offset)}` : 'Play'}"${lazyBg(e.still)}>
         <ha-icon icon="mdi:play"></ha-icon>${e.progress ? `<div class="plc-prog"><div style="width:${Math.min(100, Number(e.progress))}%"></div></div>` : ''}${e.watched ? '<span class="plc-watched" title="Watched"><ha-icon icon="mdi:check"></ha-icon></span>' : ''}</button>
       <div class="plc-ep-txt" data-epinfo="${i}" role="button" tabindex="0" title="Show this episode's details"><div class="plc-t">${e.episode != null ? `${e.episode}. ` : ''}${esc(e.title)}</div>
         <div class="plc-s">${esc([e.duration ? fmtTime(e.duration) : '', e.offset ? `${fmtTime(e.offset)} watched` : '', e.key === nextKey ? 'Up next' : ''].filter(Boolean).join(' · '))}</div>
@@ -5278,7 +5309,7 @@ Object.assign(PlexCenterCard.prototype, {
     }
     const want = this._avShown();
     clearInterval(this._avPoll);
-    if (want) { this._avPollNow(); this._avPoll = setInterval(() => this._avPollNow(), 2000); }
+    if (want) { this._avPollNow(); this._avPoll = setInterval(whenShown(() => this._avPollNow()), 2000); }
     this._npSig = null; this._renderNP(true); this._avBar();
   },
   /** Each device's state now (for the rows), while the flow shows. */
@@ -8810,7 +8841,7 @@ Object.assign(PlexCenterCard.prototype, {
         const out = skip.has(c.key), on = here && i === cur, done = !on && played.has(c.key);
         const tag = out ? 'Left out' : on ? word : done ? 'Played' : c.key === next ? 'Up next' : '';
         return `<div class="plc-dm-row${on ? ' on' : ''}${done ? ' done' : ''}${out ? ' out' : ''}"><button class="plc-dm-play" data-dmplay="${i + 1}" title="Play ${esc(c.label || c.title)}">
-          <span class="n">${done ? '<ha-icon icon="mdi:check"></ha-icon>' : i + 1}</span><span class="th"${c.poster || c.art ? ` style="background-image:url('${cssUrl(c.poster || c.art)}')"` : ''}></span>
+          <span class="n">${done ? '<ha-icon icon="mdi:check"></ha-icon>' : i + 1}</span><span class="th"${lazyBg(c.poster || c.art)}></span>
           <span class="t"><b>${esc(c.label || c.title)}</b><small>${esc(c.duration ? fmtTime(c.duration) : '')}${tag ? ` · <em>${esc(tag)}</em>` : ''}</small></span><ha-icon icon="mdi:${on ? 'volume-high' : 'play'}"></ha-icon></button>
           <span class="plc-dm-mv"><button data-dmmove="${esc(c.key)}|up"${i ? '' : ' disabled'} title="Earlier in this demo"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
             <button data-dmmove="${esc(c.key)}|down"${i < list.length - 1 ? '' : ' disabled'} title="Later in this demo"><ha-icon icon="mdi:chevron-down"></ha-icon></button></span>
@@ -9070,7 +9101,7 @@ Object.assign(PlexCenterCard.prototype, {
     this._rmPaintPop();
     this._dmPaint(true);
     this._rmTickNow();
-    clearInterval(this._rmTickT); this._rmTickT = setInterval(() => this._rmTickNow(), 1000);
+    clearInterval(this._rmTickT); this._rmTickT = setInterval(whenShown(() => this._rmTickNow()), 1000);
     if (force) this._rmActive();
   },
   /** Ends at, the progress line and the blackout clock (every second while the remote is open). */
@@ -9290,7 +9321,7 @@ Object.assign(PlexCenterCard.prototype, {
     try { this._sleep = await ws(this._hass, 'sleep_timers'); } catch { this._sleep = {}; }
     this._renderRemote();
     clearInterval(this._rmSleepT);
-    if (this._v.remote) this._rmSleepT = setInterval(() => this._fetchSleep(), 30000);
+    if (this._v.remote) this._rmSleepT = setInterval(whenShown(() => this._fetchSleep()), 30000);
   },
   /** Auto open: the remote comes up remote_auto_s after a title starts on its TV (on the screens / TVs chosen). */
   _rmAuto() {
@@ -9317,7 +9348,7 @@ Object.assign(PlexCenterCard.prototype, {
   },
 });
 
-PlexCenterCard._test = { FRESH, freshRun, freshRev, openDemoBuilder, rmaClean, markerSkip, rowShares, homeRows, rowFit, rowMaster, packRows, rmEntityCall, RM_SLOTS, lookDefault, SHOTS, appLogo, fieldLayout, fieldLines, rowVals, boxMask, fanShade, lookFor, LOOK_BASE, layoutItems, layoutKeyFor, flatPageStyle, presetLook, exportPageStyle, importPageStyle, pageLook, pageButtonsHtml, PAGE_PRESETS, PAGE_GROUPS, effectiveConfig, migratePhone, SCREENS, screenOf, secType, upcomingSensors, secStyle, plexAsUmc, headerLayout, DEFAULT_HEADER, normalizeConfig, cardVars, haCardStyle, homeOrder, homeSections, isRealPlayback, livePosition, fmtTime, nowPlaying, deepLinkKey, umcItems, umcLines,
+PlexCenterCard._test = { LAZY, lazyBg, lazyWatch, pageHidden, whenShown, FRESH, freshRun, freshRev, openDemoBuilder, rmaClean, markerSkip, rowShares, homeRows, rowFit, rowMaster, packRows, rmEntityCall, RM_SLOTS, lookDefault, SHOTS, appLogo, fieldLayout, fieldLines, rowVals, boxMask, fanShade, lookFor, LOOK_BASE, layoutItems, layoutKeyFor, flatPageStyle, presetLook, exportPageStyle, importPageStyle, pageLook, pageButtonsHtml, PAGE_PRESETS, PAGE_GROUPS, effectiveConfig, migratePhone, SCREENS, screenOf, secType, upcomingSensors, secStyle, plexAsUmc, headerLayout, DEFAULT_HEADER, normalizeConfig, cardVars, haCardStyle, homeOrder, homeSections, isRealPlayback, livePosition, fmtTime, nowPlaying, deepLinkKey, umcItems, umcLines,
   formatDate, colorMode, CARD_CSS, CACHE, VIEW };
 
 
@@ -9517,8 +9548,8 @@ Object.assign(PlexCenterCard.prototype, {
     const corner = `${l.time_corner && time ? `<span class="plc-ci-time">${esc(time)}</span>` : ''}${l.type_icon ? `<ha-icon class="plc-ci-type" icon="mdi:${ev.kind === 'movie' ? 'movie-open' : 'television-classic'}"></ha-icon>` : ''}`;
     const marks = `${l.status && ev.watched ? '<ha-icon class="plc-ci-watched" icon="mdi:check-circle" title="Watched"></ha-icon>' : ''}${l.status && ev.has_file && !ev.watched ? '<span class="plc-ci-avail" title="Available"></span>' : ''}`;
     const img = l.image === 'poster'
-      ? `<span class="plc-ci-poster"${ev.poster ? ` style="background-image:url('${cssUrl(ev.poster)}')"` : ''}>${ev.poster ? '' : `<ha-icon icon="${icon}"></ha-icon>`}${corner}</span>`
-      : `<span class="plc-ci-fan"${(ev.fanart || ev.poster) ? ` style="background-image:url('${cssUrl(ev.fanart || ev.poster)}')"` : ''}></span>`;
+      ? `<span class="plc-ci-poster"${lazyBg(ev.poster)}>${ev.poster ? '' : `<ha-icon icon="${icon}"></ha-icon>`}${corner}</span>`
+      : `<span class="plc-ci-fan"${lazyBg(ev.fanart || ev.poster)}></span>`;
     return `<button class="plc-ci img-${l.image}${l.border ? ' bordered' : ''} tbg-${l.text_bg}${big ? ' big' : ''}${phone ? ' phone' : ''}" style="--c:${c};--li-fanbg-a:${Number(l.text_bg_opacity) / 100};--li-fanbg:${fanShade(l)};--li-fanbg-blur:${Number(l.text_bg_blur)}px;--li-fade-w:${Number(l.fade_width)}%;--li-fade-d:${Number(l.fade_dist)}%;--li-fade-s:${Number(l.fade_start)}%;--li-boxmask:${boxMask(l)};${lookVars(l)}" data-calev="${n}">
       ${img}<span class="plc-ci-txt">${text}</span>${l.image === 'poster' ? '' : `<span class="plc-ci-corner">${corner}</span>`}
       ${group && group.count > 1 ? `<span class="plc-calp-ring">${group.count}</span>` : ''}${marks}</button>`;
@@ -9820,7 +9851,7 @@ class DemoBuilder {
   _html() {
     const i = this.info, s = i?.settings || {}, all = this.clips.all, n = this.pick.size;
     const cols = (i?.sequences || []).filter((x) => x.id !== 'all'), sel = cols.find((c) => c.id === this.col), cl = sel ? this.clips[sel.id] : null;
-    const th = (c) => `<span class="th"${c.poster || c.art ? ` style="background-image:url('${cssUrl(c.poster || c.art)}')"` : ''}></span>`;
+    const th = (c) => `<span class="th"${c.poster || c.art ? ` style="background-image:url('${cssUrl(c.poster || c.art)}')"` : ''}></span>`;   // a dialog outside the card: not lazy
     const len = (list) => fmtTime(list.reduce((a, c) => a + (Number(c.duration) || 0), 0));
     const memberOf = (key) => cols.filter((c) => (this.clips[c.id] || []).some((x) => x.key === key));
     const libRows = !all ? '<p class="hint">Loading the clips…</p>' : !all.length ? '<p class="hint">No clips in this library.</p>' : all.map((c) => {
