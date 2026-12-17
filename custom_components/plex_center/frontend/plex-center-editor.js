@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — the card's editor, loaded only when a card is edited
-// Version: v2026.12.17.217
+// Version: v2026.12.17.218
 //
 // Split from plex-center-card.js (2026.12.17) so dashboards don't download and parse it on every load. It uses the
 // card's shared names (globalThis.__plexCenterCore, set by plex-center-card.js) and must be the same build: the card
@@ -7,7 +7,7 @@
 
 const CORE = globalThis.__plexCenterCore;
 if (!CORE) throw new Error('Plex Center editor: load plex-center-card.js first');
-const EDITOR_BUILD = 'v2026.12.17.217';
+const EDITOR_BUILD = 'v2026.12.17.218';
 if (CORE.BUILD_NUMBER !== EDITOR_BUILD) console.warn(`Plex Center: the editor is ${EDITOR_BUILD} but the card is ${CORE.BUILD_NUMBER}; reload the page`);
 const {
   BUILD_NUMBER, CARD_TAG, COLOR_DEFS, DEFAULTS, EDITOR_TAG, FACTS, FIELD_SETS, FILTER_IDS, GRAD_DIRS, HEADER_ITEMS,
@@ -1367,7 +1367,8 @@ class PlexCenterCardEditor extends HTMLElement {
     const open = this._open.has(`src:${id}`);
     return `<div class="plce-chiprow"><span class="plce-chiplbl">Source (this row, every screen)</span><button class="plce-pick src${open ? ' on' : ''}" data-srcopen="${esc(id)}">
       <ha-icon icon="mdi:database-outline"></ha-icon><span class="plce-src-n">${esc(label)}</span><ha-icon icon="mdi:chevron-${open ? 'up' : 'down'}"></ha-icon></button></div>
-      ${open ? `<div class="plce-srcbox">${this._secStyleBody(id, 'source')}</div>` : ''}`;
+      ${open ? `<div class="plce-srcbox">${this._secStyleBody(id, 'source')}</div>` : ''}
+      ${t === 'recent' ? `<label class="plce-check"><input type="checkbox" data-sid="${esc(id)}" data-stri="hide_watched" data-def="1"${(s.hide_watched ?? true) ? ' checked' : ''}>Hide watched (this row, every screen)</label>` : ''}`;
   }
 
   /** Clear one section's settings on one screen type. what: 'row:<id>' or a kind (watching, continue, library, calendar). */

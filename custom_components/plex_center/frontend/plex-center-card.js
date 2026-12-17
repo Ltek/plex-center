@@ -1,5 +1,5 @@
 // Plex Center Card (Ltek) — Home Assistant Dashboard card, the front end of the Plex Center integration
-// Version: v2026.12.17.217
+// Version: v2026.12.17.218
 //
 // Browse Plex and play on your TVs. All Plex data and playback come from the Plex Center integration
 // (websocket plex_center/* and the plex_center.play / plex_center.control actions): the card holds no
@@ -12,7 +12,7 @@
 // Vanilla JS, light DOM. The editor is in plex-center-editor.js, loaded only when a card is edited. The stylesheet is a constant (no config value is ever written into
 // it); per-card values are custom properties on the card root. Renders once, then patches.
 
-const BUILD_NUMBER = 'v2026.12.17.217';
+const BUILD_NUMBER = 'v2026.12.17.218';
 const CARD_TAG = 'plex-center-card';
 const EDITOR_TAG = 'plex-center-card-editor';
 const PREVIEW_MAX_S = 60;          // Plex plays a 30 s preview on a title page; longer = real playback
@@ -1045,14 +1045,14 @@ function layoutItems(c, key = 'main', screen = null) {
 }
 
 // Per-section look (Recently added and each sensor row): stored sparse in home_style[<section id>].
-const SEC_KEYS = { library: 'str', hub: 'str', fade_ms: 'num', show: 'num', phone_show: 'num', scroll: 'bool', total: 'num', auto: ['off', 'scroll', 'fade'], speed: 'num', sensors: 'list', source: 'str', kind: ['movie', 'show', 'both'], chips: 'bool', cycle_mode: ['scroll', 'fade'], cycle_chip: 'bool', banner_img: ['left', 'top'], img_pos: ['top', 'center', 'bottom'], chips_pos: ['left', 'center', 'right'], cycle_pos: ['left', 'center', 'right'], viewall_pos: ['left', 'center', 'right'], title_pos: ['left', 'center', 'right'], view_all: 'bool', title: 'str', show_title: 'bool', head_style: ['caps', 'plain'],
+const SEC_KEYS = { library: 'str', hub: 'str', hide_watched: 'bool', fade_ms: 'num', show: 'num', phone_show: 'num', scroll: 'bool', total: 'num', auto: ['off', 'scroll', 'fade'], speed: 'num', sensors: 'list', source: 'str', kind: ['movie', 'show', 'both'], chips: 'bool', cycle_mode: ['scroll', 'fade'], cycle_chip: 'bool', banner_img: ['left', 'top'], img_pos: ['top', 'center', 'bottom'], chips_pos: ['left', 'center', 'right'], cycle_pos: ['left', 'center', 'right'], viewall_pos: ['left', 'center', 'right'], title_pos: ['left', 'center', 'right'], view_all: 'bool', title: 'str', show_title: 'bool', head_style: ['caps', 'plain'],
   show_count: 'bool', show_icon: 'bool', divider: 'bool', divider_color: 'str', size: 'num', width: 'num', l1_px: 'num', l2_px: 'num', l3_px: 'num', l4_px: 'num',
   l1_color: 'str', l2_color: 'str', l3_color: 'str', l4_color: 'str', layout: ['row', 'list', 'banner'], scroll_dir: ['left', 'right', 'up', 'down'], image: ['poster', 'fanart'], collapsible: 'bool', collapsed: 'bool', icon: 'str', max: 'num',
   radius: 'num', title_px: 'num', line_px: 'num', list_w: 'num', title_color: 'str', line_color: 'str', flag_color: 'str', item_bg: 'str',
   border_color: 'str', flag: 'bool', flag_style: ['corner', 'info', 'icons', 'labels', 'both'], flag_items: 'words', flag_bottom: 'words', flag_pos: ['top', 'bottom'], flag_px: 'num', releases: 'words',
   count_pos: ['title', 'viewall', 'right'] };
 /** A Home row's settings shared by every screen type: what the row is (its source). Everything else is per screen. */
-const SEC_SHARED = new Set(['source', 'sensors', 'library', 'hub', 'releases']);
+const SEC_SHARED = new Set(['source', 'sensors', 'library', 'hub', 'releases', 'hide_watched']);   // hide_watched: what the row lists, on every screen
 /** 2026.11.16.53: rows' settings become screen profiles (sec_styles['<id>:<screen>']); only the source stays in home_style. */
 function splitSecStyles(c) {
   const ids = new Set(homeSections(c).map(([id]) => id));
@@ -1125,6 +1125,8 @@ function secStyle(c, id) {
   const want = c._cycle?.[id], auto = want === undefined ? (s.auto || 'off') : want ? cycleMode : 'off';
   return { layout: s.layout || 'row', banner_img: s.banner_img === 'top' ? 'top' : 'left', img_pos: ['center', 'bottom'].includes(s.img_pos) ? s.img_pos : 'top', cycle_mode: cycleMode, cycle_chip: s.cycle_chip ?? true, image, fade: lkImg === 'fade', wide, lkind: SEC_KIND[type] || type, look: own, collapsible, collapsed: !!s.collapsed,
     icon: s.icon || SEC_TYPE_ICON[type] || '', show_icon: s.show_icon ?? (collapsible || !!s.icon), show_title: s.show_title ?? true,
+    // Recently Added: watched titles left out unless the row says otherwise (2026.12.17)
+    hide_watched: type === 'recent' ? s.hide_watched ?? true : !!s.hide_watched,
     show_count: s.show_count ?? true, divider: s.divider ?? collapsible, head_style: s.head_style || (collapsible ? 'plain' : 'caps'), kind: s.kind || 'both', chips: !!s.chips,
     chips_pos: s.chips_pos || 'right', cycle_pos: s.cycle_pos || 'right', viewall_pos: s.viewall_pos || 'right', title_pos: s.title_pos || 'left', view_all: s.view_all ?? true,
     // in a shared row the layout says how many fit (c._fit, from rowFit); else the screen's Posters across (half for fanart)
@@ -4086,7 +4088,9 @@ class PlexCenterCard extends HTMLElement {
     };
     if (peek(key)) paint(peek(key));
     if (homeVisible(this._c, 'continue') || homeVisible(this._c, 'next') || recentIds.length) {
-      const size = Math.min(100, Math.max(Number(cfg(this._c, 'max')) || 12, ...recentIds.map((id) => secStyle(this._c, id).max * (secStyle(this._c, id).kind === 'both' ? 1 : 3))));
+      // a row that hides watched titles asks for twice as many, so it still has enough left
+      const size = Math.min(100, Math.max(Number(cfg(this._c, 'max')) || 12, ...recentIds.map((id) => { const s2 = secStyle(this._c, id);
+        return s2.max * (s2.kind === 'both' ? 1 : 3) * (s2.hide_watched ? 2 : 1); })));
       // an integration not restarted since the update doesn't know watched_pct yet: ask without it
       cached(this._hass, key, REFRESH_MS, () => ws(this._hass, 'hubs', { tv: tv.id, size, watched_pct: pct })
         .catch((e) => { if (/watched_pct/.test(e?.message || '')) return ws(this._hass, 'hubs', { tv: tv.id, size }); throw e; }))
@@ -4100,7 +4104,7 @@ class PlexCenterCard extends HTMLElement {
     if (!r) return;
     const st = secStyle(this._c, id);
     if (st.s.source && /^sensor\./.test(st.s.source)) {   // a Recently Added sensor (Coming Soon's "arr" isn't one)
-      const mine = this._byKind(id, this._sensorItems(this._sensorKinds([st.s.source])));
+      const mine = this._byKind(id, this._sensorItems(this._sensorKinds([st.s.source]))).filter((it) => !(st.hide_watched && it.watched));
       if (!this._hass.states[st.s.source]) { r.innerHTML = `<div class="plc-msg err">${esc(st.s.source)} not found.</div>`; return; }
       const items = mine.slice(0, st.max);
       this._lists.set(id, items); (this._full ||= {})[id] = mine;
@@ -4110,11 +4114,11 @@ class PlexCenterCard extends HTMLElement {
     }
     if (!this._recent) return;
     const all = this._recent.map((it) => ({ ...it, flag: !it.watched, lines: umcLines(plexAsUmc(it), PLEX_LINE_DEFAULTS, this._c) }));
-    const mine = this._byKind(id, all);
+    const mine = this._byKind(id, all).filter((it) => !(st.hide_watched && it.watched));   // Hide watched (on by default)
     if (!this._recent.length) { r.remove(); return; }
     const items = mine.slice(0, st.max);
     this._lists.set(id, items); (this._full ||= {})[id] = mine;   // View all: a popup of all of them, like the other sections
-    sig(r, JSON.stringify([JSON.stringify(st.s), cfg(this._c, 'image_style'), this._v.secOpen?.[id], JSON.stringify(this._kinds(id)), items.map((x) => [x.key, x.title, x.watched])]),
+    sig(r, JSON.stringify([JSON.stringify(st.s), cfg(this._c, 'image_style'), this._v.secOpen?.[id], JSON.stringify(this._kinds(id)), st.hide_watched, items.map((x) => [x.key, x.title, x.watched])]),
       () => this._fill(id, r, SEC_TYPE_TITLE.recent, mine.length, items, id));
   }
 

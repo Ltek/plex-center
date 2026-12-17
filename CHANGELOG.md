@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.17.218
+
+Card only: reload the page.
+
+- Recently Added has a **Hide watched** option, on by default: titles the TV's Plex user has watched are left out of the row. It's under the row's Source in the card editor (Recently Added) and applies on every screen. Untick it to show watched titles again, with their watched mark. Each extra Recently Added row has its own.
+- With Hide watched on, the card asks Plex for twice as many recent titles (up to 100), so the row still fills.
+
 ## v2026.12.17.217
 
 Card only: reload the page (with v2026.12.17.216's restart done).
